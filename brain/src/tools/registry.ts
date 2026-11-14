@@ -1,0 +1,57 @@
+import type { ToolCall, ToolDefinition } from "../groq.ts";
+
+export interface ToolContext {
+  signal: AbortSignal;
+}
+
+export interface Tool {
+  name: string;
+  /** Shown to the model; say when to use the tool, not just what it does. */
+  description: string;
+  /** JSON Schema for the arguments object. */
+  parameters: object;
+  /** Returns a short plain-text result for the model to read. */
+  run(args: Record<string, unknown>, ctx: ToolContext): Promise<string>;
+}
+
+export class ToolRegistry {
+  private tools = new Map<string, Tool>();
+
+  register(...tools: Tool[]): this {
+    for (const tool of tools) {
+      if (this.tools.has(tool.name)) throw new Error(`Tool ${tool.name} registered twice`);
+      this.tools.set(tool.name, tool);
+    }
+    return this;
+  }
+
+  definitions(): ToolDefinition[] {
+    return [...this.tools.values()].map((t) => ({
+      type: "function",
+      function: { name: t.name, description: t.description, parameters: t.parameters },
+    }));
+  }
+
+  /**
+   * Runs a tool call from the model. Failures come back as text so the model
+   * can explain them or try something else, rather than ending the turn.
+   */
+  async call(call: ToolCall, ctx: ToolContext): Promise<string> {
+    const tool = this.tools.get(call.name);
+    if (!tool) return `Error: there is no tool called ${call.name}.`;
+
+    let args: Record<string, unknown>;
+    try {
+      args = call.arguments.trim() ? JSON.parse(call.arguments) : {};
+    } catch {
+      return `Error: the arguments for ${call.name} were not valid JSON.`;
+    }
+
+    try {
+      return await tool.run(args, ctx);
+    } catch (err) {
+      if (ctx.signal.aborted) throw err;
+      return `Error: ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+}
