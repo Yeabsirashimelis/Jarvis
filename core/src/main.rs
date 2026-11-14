@@ -1,4 +1,5 @@
 mod brain;
+mod mic;
 mod protocol;
 mod resample;
 
