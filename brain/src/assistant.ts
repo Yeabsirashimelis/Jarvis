@@ -38,26 +38,41 @@ export class Assistant {
     this.send({ type: "stop" });
   }
 
+  /** Handles a spoken request: transcribe, then answer. */
   async handleUtterance(turn: number, pcm: Buffer): Promise<void> {
+    await this.handle(turn, async (signal, started) => {
+      if (durationSeconds(pcm) < MIN_UTTERANCE_SECONDS) return null;
+
+      const text = await this.groq.transcribe(this.config.sttModel, pcm, signal);
+      if (PHANTOM_TRANSCRIPTS.has(text.toLowerCase())) return null;
+
+      this.send({ type: "transcript", turn, text });
+      console.log(`[turn ${turn}] heard (${ms(started)}): ${text}`);
+      return text;
+    });
+  }
+
+  /** Handles a typed request. */
+  async handleText(turn: number, text: string): Promise<void> {
+    await this.handle(turn, async () => text.trim() || null);
+  }
+
+  private async handle(
+    turn: number,
+    getRequest: (signal: AbortSignal, started: number) => Promise<string | null>,
+  ): Promise<void> {
     this.inFlight?.abort();
     const controller = new AbortController();
     this.inFlight = controller;
     const { signal } = controller;
 
     try {
-      if (durationSeconds(pcm) < MIN_UTTERANCE_SECONDS) {
-        this.noSpeech(turn);
-        return;
-      }
-
       const started = performance.now();
-      const text = await this.groq.transcribe(this.config.sttModel, pcm, signal);
-      if (PHANTOM_TRANSCRIPTS.has(text.toLowerCase())) {
+      const text = await getRequest(signal, started);
+      if (text === null) {
         this.noSpeech(turn);
         return;
       }
-      this.send({ type: "transcript", turn, text });
-      console.log(`[turn ${turn}] heard (${ms(started)}): ${text}`);
 
       this.history.push({ role: "user", content: text });
       const reply = await this.respond(turn, signal, started);

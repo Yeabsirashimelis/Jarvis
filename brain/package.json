@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.ts",
     "dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "chat": "node --env-file-if-exists=.env src/cli.ts",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc"
   },
