@@ -16,6 +16,7 @@
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
     "@mozilla/readability": "^0.6.0",
+    "docx": "^9.15.4",
     "linkedom": "^0.18.15",
     "marked": "^18.2.0",
     "ws": "^8.23.0"
