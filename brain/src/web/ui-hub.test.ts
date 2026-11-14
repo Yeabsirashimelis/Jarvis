@@ -1,0 +1,80 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { WebSocket } from "ws";
+import { UiHub, type UiMessage } from "./ui-hub.ts";
+
+async function withHub(run: (hub: UiHub, connect: () => Promise<{ ws: WebSocket; messages: UiMessage[] }>) => Promise<void>) {
+  const hub = new UiHub();
+  const server = createServer();
+  server.on("upgrade", (req, socket, head) => hub.wss.handleUpgrade(req, socket, head, (ws) => hub.wss.emit("connection", ws, req)));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}/ui`;
+  const open: WebSocket[] = [];
+  const connect = () =>
+    new Promise<{ ws: WebSocket; messages: UiMessage[] }>((resolve) => {
+      const ws = new WebSocket(url);
+      const messages: UiMessage[] = [];
+      open.push(ws);
+      ws.on("message", (d) => {
+        messages.push(JSON.parse(d.toString()));
+        if (messages.length === 1) resolve({ ws, messages });
+      });
+    });
+  try {
+    await run(hub, connect);
+  } finally {
+    open.forEach((ws) => ws.close());
+    hub.close();
+    await new Promise((r) => server.close(r));
+  }
+}
+
+const settle = () => new Promise((r) => setTimeout(r, 50));
+
+test("sends a snapshot of the current state to a new page", async () => {
+  await withHub(async (hub, connect) => {
+    hub.setState("thinking");
+    hub.chat("user", "Tell me about Acme.");
+    hub.startTask("Researching Acme");
+
+    const { messages } = await connect();
+    const snapshot = messages[0];
+    assert.equal(snapshot.type, "snapshot");
+    if (snapshot.type !== "snapshot") return;
+    assert.equal(snapshot.state, "thinking");
+    assert.equal(snapshot.chat[0].text, "Tell me about Acme.");
+    assert.equal(snapshot.tasks[0].status, "running");
+  });
+});
+
+test("broadcasts changes to every open page", async () => {
+  await withHub(async (hub, connect) => {
+    const a = await connect();
+    const b = await connect();
+    hub.setState("speaking");
+    const id = hub.startTask("Writing document");
+    hub.finishTask(id, true, "Saved as PDF");
+    await settle();
+
+    for (const page of [a, b]) {
+      assert.deepEqual(page.messages.slice(1).map((m) => m.type), ["state", "task", "task"]);
+      const last = page.messages.at(-1)!;
+      assert.equal(last.type === "task" && last.task.status, "done");
+    }
+  });
+});
+
+test("passes typed messages from a page to the assistant", async () => {
+  await withHub(async (hub, connect) => {
+    const said: string[] = [];
+    hub.on("say", (text) => said.push(text));
+    const { ws } = await connect();
+    ws.send(JSON.stringify({ type: "say", text: "  What's the weather?  " }));
+    ws.send(JSON.stringify({ type: "say", text: "   " }));
+    ws.send("not json");
+    await settle();
+    assert.deepEqual(said, ["What's the weather?"]);
+  });
+});
