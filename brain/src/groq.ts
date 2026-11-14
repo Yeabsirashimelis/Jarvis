@@ -211,7 +211,10 @@ export class GroqClient {
     for (let attempt = 0; attempt < 2; attempt++) {
       for (const model of models) {
         const res = await request(model);
-        if (res.ok) return res;
+        if (res.ok) {
+          if (model !== models[0] || attempt > 0) console.warn(`[groq] answered by ${model}`);
+          return res;
+        }
         if (res.status !== 429) throw new GroqError(res.status, await res.text());
 
         const wait = retryDelaySeconds(res.headers);
