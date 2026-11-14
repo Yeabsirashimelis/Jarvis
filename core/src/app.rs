@@ -23,11 +23,13 @@ pub struct App {
     turn: u64,
     recording: bool,
     connected: bool,
+    /// Loudest sample seen in the current utterance.
+    peak: i16,
 }
 
 impl App {
     pub fn new(mic: Microphone, speaker: Option<Speaker>, link: BrainLink) -> Self {
-        Self { mic, speaker, link, turn: 0, recording: false, connected: false }
+        Self { mic, speaker, link, turn: 0, recording: false, connected: false, peak: 0 }
     }
 
     pub async fn run(
@@ -70,15 +72,22 @@ impl App {
         self.send(CoreMessage::UtteranceStart { turn: self.turn });
         self.mic.set_recording(true);
         self.recording = true;
+        self.peak = 0;
         out!("listening...");
     }
 
     fn on_mic(&mut self, event: MicEvent) {
         match event {
             MicEvent::Audio(pcm) => {
+                self.peak = self.peak.max(peak(&pcm));
                 let _ = self.link.tx.send(Outgoing::Audio(pcm));
             }
-            MicEvent::Stopped => self.send(CoreMessage::UtteranceEnd { turn: self.turn }),
+            MicEvent::Stopped => {
+                if self.peak == 0 {
+                    out!("warning: the microphone sent pure silence. It may be muted in hardware (check the mic-mute key).");
+                }
+                self.send(CoreMessage::UtteranceEnd { turn: self.turn });
+            }
         }
     }
 
@@ -125,5 +134,28 @@ impl App {
 
     fn send(&self, msg: CoreMessage) {
         let _ = self.link.tx.send(Outgoing::Control(msg));
+    }
+}
+
+fn peak(pcm: &[u8]) -> i16 {
+    pcm.chunks_exact(2)
+        .map(|b| i16::from_le_bytes([b[0], b[1]]).saturating_abs())
+        .max()
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::peak;
+
+    #[test]
+    fn peak_of_silence_is_zero() {
+        assert_eq!(peak(&[0, 0, 0, 0]), 0);
+    }
+
+    #[test]
+    fn peak_handles_negative_extremes() {
+        let samples: Vec<u8> = [100i16, i16::MIN, -5].iter().flat_map(|s| s.to_le_bytes()).collect();
+        assert_eq!(peak(&samples), i16::MAX);
     }
 }
