@@ -90,6 +90,7 @@ const sleep = (seconds: number, signal?: AbortSignal) =>
 export class ChatStreamParser {
   private calls = new Map<number, ToolCall>();
   private done = false;
+  private finishReason: string | null = null;
 
   /** Feeds one line of the SSE stream. */
   push(line: string): ChatEvent[] {
@@ -100,7 +101,11 @@ export class ChatStreamParser {
       return [];
     }
 
-    const delta = JSON.parse(payload).choices?.[0]?.delta;
+    const json = JSON.parse(payload);
+    if (json.error) throw new GroqError(500, JSON.stringify(json.error));
+    const choice = json.choices?.[0];
+    if (choice?.finish_reason) this.finishReason = choice.finish_reason;
+    const delta = choice?.delta;
     if (!delta) return [];
 
     for (const part of delta.tool_calls ?? []) {
@@ -117,6 +122,11 @@ export class ChatStreamParser {
 
   get finished(): boolean {
     return this.done;
+  }
+
+  /** False when the stream was cut off before the model said it was done. */
+  get complete(): boolean {
+    return this.done || this.finishReason !== null;
   }
 
   /** Tool calls collected over the whole stream, in order. */
@@ -146,6 +156,30 @@ export class GroqClient {
    * is rate limited the next takes over. If all are, waits briefly once.
    */
   async *streamChat(models: string[], messages: ChatMessage[], options: ChatOptions = {}): AsyncGenerator<ChatEvent> {
+    // Groq occasionally ends a stream early with nothing in it. If that
+    // happens before anything was produced, ask again, preferring another model.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const order = attempt === 0 || models.length < 2 ? models : [...models.slice(1), models[0]];
+      let produced = false;
+      for await (const event of this.streamOnce(order, messages, options)) {
+        if (event.type === "incomplete") {
+          if (produced) return;
+          break;
+        }
+        produced = true;
+        yield event;
+      }
+      if (produced) return;
+      console.warn("[groq] stream ended before any reply; retrying");
+    }
+    throw new GroqError(502, "the model returned an empty reply twice");
+  }
+
+  private async *streamOnce(
+    models: string[],
+    messages: ChatMessage[],
+    options: ChatOptions,
+  ): AsyncGenerator<ChatEvent | { type: "incomplete" }> {
     const res = await this.withFallback(models, options.signal, (model) =>
       fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
@@ -179,7 +213,9 @@ export class GroqClient {
       }
       if (parser.finished) break;
     }
-    yield* parser.toolCalls();
+    const calls = parser.toolCalls();
+    yield* calls;
+    if (!parser.complete && calls.length === 0) yield { type: "incomplete" };
   }
 
   /** Transcribes 16 kHz mono PCM. */

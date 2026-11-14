@@ -87,3 +87,25 @@ test("sends each model family its own reasoning options", async () => {
   assert.deepEqual(reasoningOptions("openai/gpt-oss-20b"), { reasoning_effort: "low", include_reasoning: false });
   assert.deepEqual(reasoningOptions("qwen/qwen3.8-27b"), { reasoning_format: "hidden" });
 });
+
+test("asks again when a stream ends before saying anything", async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  try {
+    globalThis.fetch = (async () => {
+      calls++;
+      // First response is cut off: no content, no finish_reason, no [DONE].
+      return calls === 1
+        ? new Response(`data: ${JSON.stringify({ choices: [{ delta: { role: "assistant", content: "" } }] })}\n\n`, { status: 200 })
+        : new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: "Noted, sir." }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`, { status: 200 });
+    }) as typeof fetch;
+    let out = "";
+    for await (const event of new GroqClient("key").streamChat(["a", "b"], [{ role: "user", content: "hi" }])) {
+      if (event.type === "text") out += event.text;
+    }
+    assert.equal(out, "Noted, sir.");
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
