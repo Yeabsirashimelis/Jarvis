@@ -10,7 +10,7 @@ import { createTools } from "./tools/index.ts";
 /** Wires the assistant to its memory and tools; shared by the server and the chat CLI. */
 export async function createAssistant(
   config: Config,
-  hooks: Pick<AssistantDeps, "send" | "onTool" | "onArtifact">,
+  hooks: Pick<AssistantDeps, "send" | "onTool" | "onArtifact" | "currentTurn">,
 ): Promise<Assistant> {
   const embedder = new LocalEmbedder();
   const memory = new MemoryService(new MemoryStore(join(config.dataDir, "memory.db")), embedder);

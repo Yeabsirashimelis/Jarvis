@@ -270,3 +270,101 @@ test("interrupt stops the reply without reporting an error", async () => {
   assert.ok(!sent.some((m) => m.type === "error"));
   assert.ok(!sent.some((m) => m.type === "reply_end"));
 });
+
+// --- Approvals ------------------------------------------------------------------
+
+/** A tool that changes something only after the user agrees. */
+function guardedTool(log: string[]) {
+  return new ToolRegistry().register({
+    name: "delete_files",
+    description: "Deletes files.",
+    parameters: { type: "object", properties: {} },
+    run: async (_args, ctx) => {
+      const ok = await ctx.requestApproval!({ title: "Delete 3 installers from Downloads", detail: "They go to the Recycle Bin." });
+      log.push(ok ? "deleted" : "kept");
+      return ok ? "Deleted 3 files." : "The user cancelled; nothing was deleted.";
+    },
+  });
+}
+
+const deleteSteps = (): ChatEvent[][] => [
+  [{ type: "tool_call", call: { id: "c1", name: "delete_files", arguments: "{}" } }],
+  text("Done, sir."),
+];
+
+const until = async (check: () => boolean) => {
+  for (let i = 0; i < 200 && !check(); i++) await new Promise((r) => setTimeout(r, 5));
+  assert.ok(check(), "timed out waiting");
+};
+
+test("asks before a guarded action and carries on after a spoken yes", async () => {
+  const sent: BrainMessage[] = [];
+  const log: string[] = [];
+  const transcripts = ["Clear out my old installers.", "Yes, go ahead."];
+  const groq = fakeGroq("", deleteSteps());
+  groq.transcribe = async () => transcripts.shift()!;
+  let coreTurn = 1;
+  const assistant = new Assistant({ config, groq, tools: guardedTool(log), send: (m) => sent.push(m), currentTurn: () => coreTurn });
+
+  const request = assistant.handleUtterance(1, oneSecond);
+  await until(() => assistant.approvals.hasPending());
+  // The question is spoken and the turn ends, so the core listens for the answer.
+  assert.deepEqual(sent.slice(-2), [
+    { type: "speak", turn: 1, text: "Delete 3 installers from Downloads. Shall I go ahead, sir?" },
+    { type: "reply_end", turn: 1 },
+  ]);
+
+  // Talking over her must not cancel the request while she waits.
+  assistant.bargeIn();
+  assert.equal(assistant.approvals.hasPending(), true);
+
+  coreTurn = 2;
+  await assistant.handleUtterance(2, oneSecond);
+  await request;
+
+  assert.deepEqual(log, ["deleted"]);
+  assert.deepEqual(sent.slice(-2), [
+    { type: "speak", turn: 2, text: "Done, sir." },
+    { type: "reply_end", turn: 2 },
+  ]);
+});
+
+test("a typed no cancels the guarded action", async () => {
+  const sent: BrainMessage[] = [];
+  const log: string[] = [];
+  const assistant = new Assistant({ config, groq: fakeGroq("", deleteSteps()), tools: guardedTool(log), send: (m) => sent.push(m) });
+
+  const request = assistant.handleText(1, "Clear out my old installers.");
+  await until(() => assistant.approvals.hasPending());
+  await assistant.handleText(1, "No, keep them.");
+  await request;
+
+  assert.deepEqual(log, ["kept"]);
+});
+
+test("a new request instead of an answer cancels the pending action", async () => {
+  const sent: BrainMessage[] = [];
+  const log: string[] = [];
+  const steps = [...deleteSteps(), text("It is sunny.")];
+  const assistant = new Assistant({ config, groq: fakeGroq("", steps), tools: guardedTool(log), send: (m) => sent.push(m) });
+
+  const first = assistant.handleText(1, "Clear out my old installers.");
+  await until(() => assistant.approvals.hasPending());
+  const second = assistant.handleText(2, "What's the weather?");
+  await Promise.all([first, second]);
+
+  assert.deepEqual(log, ["kept"]);
+  assert.equal(assistant.approvals.hasPending(), false);
+});
+
+test("the stop button cancels a pending action", async () => {
+  const log: string[] = [];
+  const assistant = new Assistant({ config, groq: fakeGroq("", deleteSteps()), tools: guardedTool(log), send: () => {} });
+
+  const request = assistant.handleText(1, "Clear out my old installers.");
+  await until(() => assistant.approvals.hasPending());
+  assistant.interrupt();
+  await request;
+
+  assert.deepEqual(log, ["kept"]);
+});

@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import type { ApprovalRequest } from "../approvals.ts";
 import type { ToolCall } from "../groq.ts";
 import type { BrainMessage } from "../protocol.ts";
 import type { Artifact } from "../tools/registry.ts";
@@ -141,6 +142,17 @@ export class Presence {
     const link = `${folder}/${encodeURIComponent(basename(artifact.path))}`;
     const label = artifact.kind === "report" ? "Report ready" : `Document saved (${artifact.path.split(".").pop()!.toUpperCase()})`;
     this.hub.feed(`${label}: ${artifact.title}`, "done", link);
+  }
+
+  approvalRequested(request: ApprovalRequest): void {
+    this.hub.approvalRequested(request);
+    this.hub.feed(`Waiting for your approval: ${request.title}`, "attention");
+  }
+
+  approvalResolved(id: number, approved: boolean): void {
+    const request = this.hub.state.approvals.find((a) => a.id === id);
+    this.hub.approvalResolved(id, approved);
+    if (request) this.hub.feed(`${approved ? "Approved" : "Cancelled"}: ${request.title}`, approved ? "done" : "info");
   }
 
   private scheduleIdle(): void {

@@ -1,3 +1,4 @@
+import { Approvals, parseYesNo, type ApprovalAsk } from "./approvals.ts";
 import { SentenceChunker } from "./chunker.ts";
 import { isEcho, RecentSpeech } from "./echo.ts";
 import type { Config } from "./config.ts";
@@ -31,12 +32,24 @@ export interface AssistantDeps {
   /** Called when a tool starts; the returned function is called with its result. */
   onTool?: (call: ToolCall) => ((result: string) => void) | void;
   onArtifact?: (artifact: Artifact) => void;
+  approvals?: Approvals;
+  /** The core's latest turn; a reply that waited on an approval continues there. */
+  currentTurn?: () => number;
+}
+
+/** The request being answered. Its turn can move on while it waits for an approval. */
+interface Live {
+  controller: AbortController;
+  turn: number;
 }
 
 /** Runs one conversation: transcript in, spoken sentences out. */
 export class Assistant {
   private history: ChatMessage[] = [];
-  private inFlight: AbortController | null = null;
+  private live: Live | null = null;
+  /** Risky actions waiting for the user's yes or no. */
+  readonly approvals: Approvals;
+  private currentTurn?: () => number;
   private config: Config;
   private groq: GroqClient;
   private tools: ToolRegistry;
@@ -57,6 +70,8 @@ export class Assistant {
     this.memory = deps.memory;
     this.onTool = deps.onTool;
     this.onArtifact = deps.onArtifact;
+    this.approvals = deps.approvals ?? new Approvals();
+    this.currentTurn = deps.currentTurn;
     for (const m of this.memory?.store.recentMessages(RESTORED_MESSAGES) ?? []) {
       this.history.push({ role: m.role, content: m.content });
     }
@@ -64,10 +79,20 @@ export class Assistant {
 
   interrupt(): void {
     this.speakingUntil = 0;
-    if (this.inFlight) {
-      this.inFlight.abort();
-      this.inFlight = null;
+    if (this.live) {
+      this.live.controller.abort();
+      this.live = null;
     }
+    this.send({ type: "stop" });
+  }
+
+  /**
+   * The user started talking over Jarvis. Normally that cancels the request,
+   * but while she is waiting for a yes or no, what they say is the answer.
+   */
+  bargeIn(): void {
+    if (!this.approvals.hasPending()) return this.interrupt();
+    this.speakingUntil = 0;
     this.send({ type: "stop" });
   }
 
@@ -94,13 +119,47 @@ export class Assistant {
     await this.handle(turn, async () => text.trim() || null);
   }
 
-  private async handle(
-    turn: number,
-    getRequest: (signal: AbortSignal, started: number) => Promise<string | null>,
-  ): Promise<void> {
-    this.inFlight?.abort();
+  private async handle(turn: number, getRequest: GetRequest): Promise<void> {
+    if (this.approvals.hasPending() && this.live) {
+      const text = await this.answerApproval(turn, getRequest);
+      if (text !== null) await this.run(turn, async () => text);
+      return;
+    }
+    await this.run(turn, getRequest);
+  }
+
+  /**
+   * Reads the user's words while a request waits for approval. A yes or no
+   * answers it; anything else is a new request (and the pending one is
+   * cancelled). Returns that new request, or null if nothing more to do.
+   */
+  private async answerApproval(turn: number, getRequest: GetRequest): Promise<string | null> {
+    let text: string | null;
+    try {
+      text = await getRequest(new AbortController().signal, performance.now());
+    } catch (err) {
+      console.error(`[turn ${turn}]`, err);
+      this.send({ type: "error", message: err instanceof Error ? err.message : String(err) });
+      this.send({ type: "reply_end", turn });
+      return null;
+    }
+    if (text === null) {
+      // Still waiting; the approval times out on its own.
+      this.noSpeech(turn);
+      return null;
+    }
+    const answer = parseYesNo(text);
+    if (answer === null) return text;
+    console.log(`[turn ${turn}] approval ${answer ? "granted" : "refused"}: ${text}`);
+    this.approvals.answerLatest(answer);
+    return null;
+  }
+
+  private async run(turn: number, getRequest: GetRequest): Promise<void> {
+    this.live?.controller.abort();
     const controller = new AbortController();
-    this.inFlight = controller;
+    const live: Live = { controller, turn };
+    this.live = live;
     const { signal } = controller;
 
     try {
@@ -113,14 +172,15 @@ export class Assistant {
 
       this.history.push({ role: "user", content: text });
       this.memory?.store.archive("user", text);
-      const reply = await this.respond(turn, text, signal, started);
+      const reply = await this.respond(live, text, started);
       this.history.push({ role: "assistant", content: reply });
       if (reply) this.memory?.store.archive("assistant", reply);
       this.trimHistory();
 
-      this.send({ type: "reply_end", turn });
+      this.send({ type: "reply_end", turn: live.turn });
     } catch (err) {
       if (signal.aborted) return;
+      turn = live.turn;
       if (err instanceof RateLimitError) {
         // Free-tier limits reset within a minute; say so rather than show an error.
         console.warn(`[turn ${turn}] rate limited for ${err.waitSeconds}s`);
@@ -132,7 +192,7 @@ export class Assistant {
       this.send({ type: "error", message: err instanceof Error ? err.message : String(err) });
       this.send({ type: "reply_end", turn });
     } finally {
-      if (this.inFlight === controller) this.inFlight = null;
+      if (this.live === live) this.live = null;
     }
   }
 
@@ -146,7 +206,8 @@ export class Assistant {
    * Agent loop: stream a reply, run any tools the model asks for, feed the
    * results back, and repeat until the model answers without tools.
    */
-  private async respond(turn: number, request: string, signal: AbortSignal, started: number): Promise<string> {
+  private async respond(live: Live, request: string, started: number): Promise<string> {
+    const { signal } = live.controller;
     const messages: ChatMessage[] = [
       { role: "system", content: systemPrompt(this.config.userTitle, await this.relevantMemories(request)) },
       ...this.history,
@@ -159,13 +220,13 @@ export class Assistant {
     const speak = (sentence: string) => {
       if (silenced) return;
       if (first) {
-        console.log(`[turn ${turn}] first sentence after ${ms(started)}`);
+        console.log(`[turn ${live.turn}] first sentence after ${ms(started)}`);
         first = false;
       }
       const seconds = sentence.length / SPOKEN_CHARS_PER_SECOND + 0.3;
       this.speakingUntil = Math.max(Date.now(), this.speakingUntil) + seconds * 1000;
       this.recentSpeech.add(sentence);
-      this.send({ type: "speak", turn, text: sentence });
+      this.send({ type: "speak", turn: live.turn, text: sentence });
     };
     const untilQuiet = () => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, this.speakingUntil - Date.now())));
 
@@ -204,9 +265,10 @@ export class Assistant {
             silenceReply: () => (silenced = true),
             say: speak,
             publish: (artifact) => this.onArtifact?.(artifact),
+            requestApproval: (ask) => this.askApproval(live, ask, speak),
           });
           done?.(result);
-          console.log(`[turn ${turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
+          console.log(`[turn ${live.turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
           messages.push({ role: "tool", tool_call_id: call.id, content: result });
         }
       }
@@ -218,8 +280,22 @@ export class Assistant {
       throw err;
     }
 
-    console.log(`[turn ${turn}] reply: ${reply.trim()}`);
+    console.log(`[turn ${live.turn}] reply: ${reply.trim()}`);
     return reply.trim();
+  }
+
+  /**
+   * Asks out loud, then ends the spoken turn so the core listens for the
+   * answer without the wake word. The reply carries on in whichever turn the
+   * answer arrived in.
+   */
+  private async askApproval(live: Live, ask: ApprovalAsk, speak: (sentence: string) => void): Promise<boolean> {
+    speak(ask.question ?? `${ask.title}. Shall I go ahead, ${this.config.userTitle}?`);
+    this.send({ type: "reply_end", turn: live.turn });
+    const { question: _, ...request } = ask;
+    const approved = await this.approvals.request(request, live.controller.signal);
+    live.turn = Math.max(live.turn, this.currentTurn?.() ?? live.turn);
+    return approved;
   }
 
   /** Every preference, plus the memories closest in meaning to the request. */
@@ -237,6 +313,8 @@ export class Assistant {
     }
   }
 }
+
+type GetRequest = (signal: AbortSignal, started: number) => Promise<string | null>;
 
 function spokenSeconds(seconds: number): string {
   if (seconds >= 90) return `${Math.round(seconds / 60)} minutes`;

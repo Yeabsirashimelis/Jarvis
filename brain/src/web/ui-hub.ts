@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { ApprovalRequest } from "../approvals.ts";
 
 export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
 
@@ -38,6 +39,8 @@ export interface Snapshot {
   tasks: Task[];
   feed: FeedItem[];
   stats: SystemStats | null;
+  /** Actions waiting for the user's yes or no. */
+  approvals: ApprovalRequest[];
 }
 
 export type UiMessage =
@@ -48,11 +51,14 @@ export type UiMessage =
   | { type: "task"; task: Task }
   | { type: "feed"; item: FeedItem }
   | { type: "stats"; stats: SystemStats }
-  | { type: "level"; mic: number; voice: number };
+  | { type: "level"; mic: number; voice: number }
+  | { type: "approval"; request: ApprovalRequest }
+  | { type: "approval_done"; id: number; approved: boolean };
 
 export interface UiEvents {
   say: [text: string];
   stop: [];
+  approve: [id: number, approved: boolean];
 }
 
 const KEEP_CHAT = 30;
@@ -65,7 +71,7 @@ const KEEP_FEED = 20;
  */
 export class UiHub extends EventEmitter<UiEvents> {
   readonly wss = new WebSocketServer({ noServer: true });
-  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null };
+  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [] };
   private nextTaskId = 1;
 
   constructor() {
@@ -121,6 +127,18 @@ export class UiHub extends EventEmitter<UiEvents> {
     this.broadcast({ type: "level", mic, voice });
   }
 
+  approvalRequested(request: ApprovalRequest): void {
+    this.snapshot.approvals = [...this.snapshot.approvals, request];
+    this.broadcast({ type: "approval", request });
+  }
+
+  approvalResolved(id: number, approved: boolean): void {
+    const request = this.snapshot.approvals.find((a) => a.id === id);
+    if (!request) return;
+    this.snapshot.approvals = this.snapshot.approvals.filter((a) => a.id !== id);
+    this.broadcast({ type: "approval_done", id, approved });
+  }
+
   setStats(stats: SystemStats): void {
     this.snapshot.stats = stats;
     this.broadcast({ type: "stats", stats });
@@ -134,7 +152,7 @@ export class UiHub extends EventEmitter<UiEvents> {
   private attach(ws: WebSocket): void {
     ws.send(JSON.stringify({ type: "snapshot", ...this.snapshot } satisfies UiMessage));
     ws.on("message", (data) => {
-      let message: { type?: string; text?: unknown };
+      let message: { type?: string; text?: unknown; id?: unknown; approved?: unknown };
       try {
         message = JSON.parse(data.toString());
       } catch {
@@ -144,6 +162,8 @@ export class UiHub extends EventEmitter<UiEvents> {
         this.emit("say", message.text.trim().slice(0, 2000));
       } else if (message.type === "stop") {
         this.emit("stop");
+      } else if (message.type === "approve" && typeof message.id === "number" && typeof message.approved === "boolean") {
+        this.emit("approve", message.id, message.approved);
       }
     });
   }

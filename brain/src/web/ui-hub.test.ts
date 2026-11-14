@@ -88,3 +88,27 @@ test("passes typed messages from a page to the assistant", async () => {
     assert.deepEqual(said, ["What's the weather?"]);
   });
 });
+
+test("shows pending approvals and passes the user's decision on", async () => {
+  await withHub(async (hub, connect) => {
+    const request = { id: 7, title: "Delete 3 files", detail: "To the Recycle Bin.", createdAt: new Date().toISOString() };
+    hub.approvalRequested(request);
+
+    const page = await connect();
+    const snapshot = page.messages[0];
+    assert.ok(snapshot.type === "snapshot");
+    assert.deepEqual(snapshot.approvals, [request]);
+
+    const decisions: [number, boolean][] = [];
+    hub.on("approve", (id, approved) => decisions.push([id, approved]));
+    page.ws.send(JSON.stringify({ type: "approve", id: 7, approved: true }));
+    page.ws.send(JSON.stringify({ type: "approve", id: "7", approved: "yes" }));
+    await settle();
+    assert.deepEqual(decisions, [[7, true]]);
+
+    hub.approvalResolved(7, true);
+    await settle();
+    assert.deepEqual(page.messages.at(-1), { type: "approval_done", id: 7, approved: true });
+    assert.deepEqual(hub.state.approvals, []);
+  });
+});

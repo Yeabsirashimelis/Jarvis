@@ -22,7 +22,10 @@ const assistant = await createAssistant(config, {
   },
   onTool: (call) => presence.toolStarted(call),
   onArtifact: (artifact) => presence.artifact(artifact),
+  currentTurn: () => core.currentTurn,
 });
+assistant.approvals.on("requested", (request) => presence.approvalRequested(request));
+assistant.approvals.on("resolved", (id, approved) => presence.approvalResolved(id, approved));
 
 core.on("connected", () => {
   console.log("core connected");
@@ -36,7 +39,7 @@ core.on("disconnected", () => {
 core.on("listening", () => presence.listening());
 core.on("cancelled", () => presence.cancelled());
 core.on("level", (mic, voice) => hub.level(mic, voice));
-core.on("interrupt", () => assistant.interrupt());
+core.on("interrupt", () => assistant.bargeIn());
 core.on("utterance", (turn, pcm) => void assistant.handleUtterance(turn, pcm));
 
 // Typed requests from the Command Center are answered (and spoken) like speech.
@@ -45,6 +48,7 @@ hub.on("say", (text) => {
   void assistant.handleText(core.currentTurn, text);
 });
 hub.on("stop", () => assistant.interrupt());
+hub.on("approve", (id, approved) => assistant.approvals.resolve(id, approved));
 const stopStats = watchStats((stats) => hub.setStats(stats));
 
 // One port serves the Command Center, its files, and both live connections:

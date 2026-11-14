@@ -8,9 +8,14 @@ import { createAssistant } from "./setup.ts";
 const config = loadConfig();
 const assistant = await createAssistant(config, {
   send: (message) => {
-  if (message.type === "speak") console.log(`jarvis: ${message.text}`);
+    if (message.type === "speak") console.log(`jarvis: ${message.text}`);
     if (message.type === "error") console.log(`error: ${message.message}`);
   },
+});
+assistant.approvals.on("requested", (r) => {
+  console.log(`[approval needed] ${r.title}${r.command ? `
+  command: ${r.command}` : ""}
+  type yes or no`);
 });
 
 // Lines are queued and answered one at a time. readline's async iterator
@@ -40,7 +45,13 @@ async function drain(): Promise<void> {
 
 rl.on("line", (raw) => {
   const line = raw.trim();
-  if (line) queue.push(line);
+  if (!line) return;
+  // An answer to a pending approval can't wait behind the request asking for it.
+  if (assistant.approvals.hasPending()) {
+    void assistant.handleText(turn, line);
+    return;
+  }
+  queue.push(line);
   void drain();
 });
 rl.on("close", () => {

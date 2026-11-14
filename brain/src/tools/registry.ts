@@ -1,3 +1,4 @@
+import type { ApprovalAsk } from "../approvals.ts";
 import type { ToolCall, ToolDefinition } from "../groq.ts";
 
 export interface ToolContext {
@@ -10,6 +11,11 @@ export interface ToolContext {
   say?: (sentence: string) => void;
   /** Announces a file the tool produced, e.g. a report or document. */
   publish?: (artifact: Artifact) => void;
+  /**
+   * Asks the user before doing something that changes the PC. Resolves true
+   * only on an explicit yes; silence, a timeout or a cancel all mean no.
+   */
+  requestApproval?: (ask: ApprovalAsk) => Promise<boolean>;
 }
 
 export interface Artifact {
