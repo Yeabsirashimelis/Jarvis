@@ -5,6 +5,7 @@ mod mic;
 mod protocol;
 mod resample;
 mod speaker;
+mod vad;
 
 use tokio::sync::mpsc;
 

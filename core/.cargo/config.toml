@@ -1,0 +1,4 @@
+[env]
+# Keep the ONNX Runtime download next to the build output instead of in
+# %LOCALAPPDATA%, which may be on a small system drive.
+ORT_CACHE_DIR = { value = "target/ort-cache", relative = true }
