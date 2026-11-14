@@ -130,6 +130,7 @@ export class ChatStreamParser {
 export interface ChatOptions {
   tools?: ToolDefinition[];
   signal?: AbortSignal;
+  temperature?: number;
 }
 
 export class GroqClient {
@@ -157,7 +158,7 @@ export class GroqClient {
           messages,
           tools: options.tools?.length ? options.tools : undefined,
           stream: true,
-          temperature: 0.6,
+          temperature: options.temperature ?? 0.6,
           max_completion_tokens: 1024,
           ...reasoningOptions(model),
         }),
