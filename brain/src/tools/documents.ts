@@ -162,6 +162,8 @@ export function documentTools(deps: DocumentToolDeps): Tool[] {
         saved.push(`${base}.docx`);
       }
 
+      for (const path of saved) ctx.publish?.({ kind: "document", title, path });
+
       // Show the result: open the PDF, or reveal the Word file if nothing here can open it.
       let shown: string;
       if (saved[0].endsWith(".pdf") || (await canOpenDocx())) {

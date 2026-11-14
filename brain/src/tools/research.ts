@@ -40,6 +40,7 @@ export function researchTools(deps: ResearchToolDeps): Tool[] {
 
       deps.log.add(report);
       const path = await saveReport(report, deps.reportsDir);
+      ctx.publish?.({ kind: "report", title: question, path });
       await shellOpen(path);
 
       const date = new Date().toISOString().slice(0, 10);

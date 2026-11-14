@@ -4,7 +4,7 @@ import { RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from
 import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
-import type { ToolRegistry } from "./tools/registry.ts";
+import type { Artifact, ToolRegistry } from "./tools/registry.ts";
 import { durationSeconds } from "./wav.ts";
 
 const MIN_UTTERANCE_SECONDS = 0.3;
@@ -27,6 +27,9 @@ export interface AssistantDeps {
   tools: ToolRegistry;
   send: (message: BrainMessage) => void;
   memory?: MemoryService;
+  /** Called when a tool starts; the returned function is called with its result. */
+  onTool?: (call: ToolCall) => ((result: string) => void) | void;
+  onArtifact?: (artifact: Artifact) => void;
 }
 
 /** Runs one conversation: transcript in, spoken sentences out. */
@@ -38,6 +41,8 @@ export class Assistant {
   private tools: ToolRegistry;
   private send: (message: BrainMessage) => void;
   private memory?: MemoryService;
+  private onTool?: AssistantDeps["onTool"];
+  private onArtifact?: AssistantDeps["onArtifact"];
   /** Estimated time (ms since epoch) when the speech sent so far ends. */
   private speakingUntil = 0;
 
@@ -47,6 +52,8 @@ export class Assistant {
     this.tools = deps.tools;
     this.send = deps.send;
     this.memory = deps.memory;
+    this.onTool = deps.onTool;
+    this.onArtifact = deps.onArtifact;
     for (const m of this.memory?.store.recentMessages(RESTORED_MESSAGES) ?? []) {
       this.history.push({ role: m.role, content: m.content });
     }
@@ -182,7 +189,15 @@ export class Assistant {
           tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
         });
         for (const call of calls) {
-          const result = await this.tools.call(call, { signal, untilQuiet, silenceReply: () => (silenced = true), say: speak });
+          const done = this.onTool?.(call);
+          const result = await this.tools.call(call, {
+            signal,
+            untilQuiet,
+            silenceReply: () => (silenced = true),
+            say: speak,
+            publish: (artifact) => this.onArtifact?.(artifact),
+          });
+          done?.(result);
           console.log(`[turn ${turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
           messages.push({ role: "tool", tool_call_id: call.id, content: result });
         }

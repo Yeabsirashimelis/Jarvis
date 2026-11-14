@@ -8,6 +8,14 @@ export interface ToolContext {
   silenceReply?: () => void;
   /** Speaks a sentence right away, e.g. to acknowledge a slow task. */
   say?: (sentence: string) => void;
+  /** Announces a file the tool produced, e.g. a report or document. */
+  publish?: (artifact: Artifact) => void;
+}
+
+export interface Artifact {
+  kind: "report" | "document";
+  title: string;
+  path: string;
 }
 
 export interface Tool {
