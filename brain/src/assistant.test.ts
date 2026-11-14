@@ -43,22 +43,28 @@ test("speaks each sentence as it streams, then ends the turn", async () => {
   ]);
 });
 
-test("ignores utterances that are too short", async () => {
+test("reports utterances that are too short", async () => {
   const sent: BrainMessage[] = [];
   const assistant = new Assistant(config, fakeGroq("hi", ["Hello."]), (m) => sent.push(m));
 
   await assistant.handleUtterance(2, Buffer.alloc(100));
 
-  assert.deepEqual(sent, [{ type: "reply_end", turn: 2 }]);
+  assert.deepEqual(sent, [
+    { type: "no_speech", turn: 2 },
+    { type: "reply_end", turn: 2 },
+  ]);
 });
 
-test("drops phantom Whisper transcripts", async () => {
+test("reports phantom Whisper transcripts as no speech", async () => {
   const sent: BrainMessage[] = [];
   const assistant = new Assistant(config, fakeGroq("Thank you.", ["Hello."]), (m) => sent.push(m));
 
   await assistant.handleUtterance(3, oneSecond);
 
-  assert.deepEqual(sent, [{ type: "reply_end", turn: 3 }]);
+  assert.deepEqual(sent, [
+    { type: "no_speech", turn: 3 },
+    { type: "reply_end", turn: 3 },
+  ]);
 });
 
 test("interrupt stops the reply without reporting an error", async () => {

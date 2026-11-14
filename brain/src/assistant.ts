@@ -41,14 +41,14 @@ export class Assistant {
 
     try {
       if (durationSeconds(pcm) < MIN_UTTERANCE_SECONDS) {
-        this.send({ type: "reply_end", turn });
+        this.noSpeech(turn);
         return;
       }
 
       const started = performance.now();
       const text = await this.groq.transcribe(this.config.sttModel, pcm, signal);
       if (PHANTOM_TRANSCRIPTS.has(text.toLowerCase())) {
-        this.send({ type: "reply_end", turn });
+        this.noSpeech(turn);
         return;
       }
       this.send({ type: "transcript", turn, text });
@@ -68,6 +68,12 @@ export class Assistant {
     } finally {
       if (this.inFlight === controller) this.inFlight = null;
     }
+  }
+
+  private noSpeech(turn: number): void {
+    console.log(`[turn ${turn}] no speech detected`);
+    this.send({ type: "no_speech", turn });
+    this.send({ type: "reply_end", turn });
   }
 
   private async respond(turn: number, signal: AbortSignal, started: number): Promise<string> {

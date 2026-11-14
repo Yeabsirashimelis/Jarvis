@@ -8,6 +8,7 @@ export type CoreMessage =
 
 export type BrainMessage =
   | { type: "transcript"; turn: number; text: string }
+  | { type: "no_speech"; turn: number }
   | { type: "speak"; turn: number; text: string }
   | { type: "reply_end"; turn: number }
   | { type: "stop" }
