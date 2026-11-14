@@ -38,9 +38,9 @@ npm install
 copy .env.example .env   # then paste your GROQ_API_KEY into .env
 ```
 
-The setup script puts Piper in `bin/` and the voice in `models/`. To keep
-them elsewhere, pass `-Destination D:\some\folder` and set the
-`JARVIS_PIPER_BIN` / `JARVIS_PIPER_VOICE` variables it prints.
+The setup scripts put Piper in `bin/` and the voices and listening models
+in `models/`. To keep them elsewhere, pass `-Destination D:\some\folder`
+and set the `JARVIS_PIPER_BIN` / `JARVIS_MODELS_DIR` variables it prints.
 
 ## Running
 
@@ -60,9 +60,18 @@ notices when you stop talking and answers. You can also say it in one go:
 
 **Space** starts listening without the wake word; pressing it again sends
 immediately. Saying the wake word or pressing Space while Jarvis is talking
-interrupts it. **Q** quits.
+interrupts it. **V** switches voice. **Q** quits.
 
 The first `cargo run` downloads ONNX Runtime into `core/target/ort-cache`.
+
+## Voices
+
+| Name | Model |
+|---|---|
+| `alan` (default) | Piper `en_GB-alan-medium` |
+| `obadiah` | Piper `en_GB-semaine-medium`, speaker 2 |
+
+Pick one at startup with `JARVIS_VOICE`, or press **V** while running.
 
 ## Troubleshooting
 
@@ -90,7 +99,7 @@ your own recording before starting Jarvis.
 | `JARVIS_USER_TITLE` | brain | `sir` |
 | `JARVIS_BRAIN_URL` | core | `ws://127.0.0.1:7777` |
 | `JARVIS_PIPER_BIN` | core | `bin/piper/piper.exe` |
-| `JARVIS_PIPER_VOICE` | core | `models/en_GB-alan-medium.onnx` |
+| `JARVIS_VOICE` | core | `alan` |
 | `JARVIS_MODELS_DIR` | core | `models/` |
 
 Groq's free tier allows roughly 1,000 chat requests and 2,000
