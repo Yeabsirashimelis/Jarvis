@@ -44,16 +44,16 @@ async fn main() -> anyhow::Result<()> {
 
     println!("brain: {url}");
     if listener.wake_word_enabled {
-        println!("say \"hey jarvis\" or press SPACE to talk, Q to quit");
+        println!("say \"hey jarvis\" or press SPACE to talk, V to change voice, Q to quit");
     } else {
-        println!("press SPACE to talk, Q to quit");
+        println!("press SPACE to talk, V to change voice, Q to quit");
     }
 
     let link = brain::spawn(url);
     let _raw = keyboard::RawMode::enable()?;
     let keys = keyboard::spawn();
 
-    app::App::new(listener.commands, speaker, link)
+    app::App::new(listener.commands, speaker, voice, link)
         .run(keys, events_rx)
         .await
 }

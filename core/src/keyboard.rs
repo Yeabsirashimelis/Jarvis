@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Key {
     Talk,
+    NextVoice,
     Quit,
 }
 
@@ -42,6 +43,7 @@ pub fn spawn() -> mpsc::UnboundedReceiver<Key> {
                     KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                         Key::Quit
                     }
+                    KeyCode::Char('v') => Key::NextVoice,
                     KeyCode::Char('q') | KeyCode::Esc => Key::Quit,
                     _ => continue,
                 };

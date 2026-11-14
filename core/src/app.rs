@@ -9,6 +9,7 @@ use crate::keyboard::Key;
 use crate::listener::{self, Trigger};
 use crate::protocol::{BrainMessage, CoreMessage};
 use crate::speaker::Speaker;
+use crate::voices::VOICES;
 
 /// println! that works while the terminal is in raw mode.
 macro_rules! out {
@@ -21,6 +22,8 @@ macro_rules! out {
 pub struct App {
     listener: std_mpsc::Sender<listener::Command>,
     speaker: Option<Speaker>,
+    /// Index into `VOICES`.
+    voice: usize,
     link: BrainLink,
     turn: u64,
     capturing: bool,
@@ -31,9 +34,11 @@ impl App {
     pub fn new(
         listener: std_mpsc::Sender<listener::Command>,
         speaker: Option<Speaker>,
+        voice: usize,
         link: BrainLink,
     ) -> Self {
         Self {
+            voice,
             listener,
             speaker,
             link,
@@ -52,6 +57,7 @@ impl App {
             tokio::select! {
                 Some(key) = keys.recv() => match key {
                     Key::Talk => self.on_talk_key(),
+                    Key::NextVoice => self.next_voice(),
                     Key::Quit => break,
                 },
                 Some(event) = events.recv() => self.on_listener(event),
@@ -68,6 +74,20 @@ impl App {
             listener::Command::Start
         };
         let _ = self.listener.send(cmd);
+    }
+
+    fn next_voice(&mut self) {
+        let Some(speaker) = &self.speaker else { return };
+        let next = (self.voice + 1) % VOICES.len();
+        let voice = &VOICES[next];
+        match speaker.set_voice(voice) {
+            Ok(()) => {
+                self.voice = next;
+                out!("voice: {}", voice.label);
+                speaker.say(&format!("Voice changed. {} at your service.", voice.label));
+            }
+            Err(err) => out!("can't switch to {}: {err:#}", voice.label),
+        }
     }
 
     fn on_listener(&mut self, event: listener::Event) {
