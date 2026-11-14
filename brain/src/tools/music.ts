@@ -4,7 +4,7 @@ import { extname, join } from "node:path";
 import type { MemoryService } from "../memory/index.ts";
 import { installedApps } from "./apps.ts";
 import { describeTrack, pickTrack, searchCatalog, type Pick, type Track } from "./catalog.ts";
-import type { Tool } from "./registry.ts";
+import type { Tool, ToolContext } from "./registry.ts";
 import { findTrackId, playTrack } from "./spotify.ts";
 import { shellOpen } from "./windows.ts";
 
@@ -65,7 +65,8 @@ async function listAudioFiles(dir: string, depth = 4): Promise<string[]> {
  * Plays on a streaming platform. `track` is the exact song when the catalog
  * found one; otherwise the platform is searched with the raw words.
  */
-async function playStreaming(platform: Exclude<Platform, "local">, query: string, track: Track | null, signal: AbortSignal): Promise<string> {
+async function playStreaming(platform: Exclude<Platform, "local">, query: string, track: Track | null, ctx: ToolContext): Promise<string> {
+  const { signal } = ctx;
   const words = track ? `${track.title} ${track.artist}` : query;
   const what = track ? describeTrack(track) : `"${query}"`;
 
@@ -78,7 +79,10 @@ async function playStreaming(platform: Exclude<Platform, "local">, query: string
         await shellOpen(`https://${host}/search?q=${encodeURIComponent(words)}`);
         return `Couldn't pick a video automatically, so opened ${label(platform)} search results for ${what}.`;
       }
+      // Let Jarvis finish speaking so the music doesn't start under her voice.
+      await ctx.untilQuiet?.();
       await shellOpen(`https://${host}/watch?v=${id}`);
+      ctx.silenceReply?.();
       return `Playing ${what} on ${label(platform)}.`;
     }
     case "spotify": {
@@ -91,7 +95,9 @@ async function playStreaming(platform: Exclude<Platform, "local">, query: string
         await shellOpen(`spotify:search:${encodeURIComponent(words)}`);
         return `Couldn't find the exact track on Spotify, so opened Spotify search for ${what}; the user needs to pick it.`;
       }
+      await ctx.untilQuiet?.();
       const playing = await playTrack(id, track, signal);
+      if (playing) ctx.silenceReply?.();
       return playing
         ? `Now playing on Spotify: ${playing}.`
         : `Asked Spotify to play ${what}, but couldn't confirm it started. Suggest checking the Spotify window.`;
@@ -102,11 +108,13 @@ async function playStreaming(platform: Exclude<Platform, "local">, query: string
   }
 }
 
-async function playLocal(query: string): Promise<string> {
+async function playLocal(query: string, ctx: ToolContext): Promise<string> {
   const folder = join(homedir(), "Music");
   const tracks = matchingTracks(await listAudioFiles(folder), query);
   if (tracks.length === 0) return `No audio files matching "${query}" in ${folder}.`;
+  await ctx.untilQuiet?.();
   await shellOpen(tracks[0]);
+  ctx.silenceReply?.();
   return `Playing ${tracks[0]}${tracks.length > 1 ? ` (${tracks.length - 1} other matches)` : ""}.`;
 }
 
@@ -128,18 +136,24 @@ function label(platform: Platform): string {
 }
 
 export function musicTools(memory: MemoryService): Tool[] {
+  // The platform used most recently, so follow-ups ("no, the other one")
+  // stay on it even before the user has saved a default.
+  let lastPlatform: Platform | null = null;
+
   const playMusic: Tool = {
     name: "play_music",
     description:
       "Play music: a song, artist, album, genre or mood. Put the song title and artist in query when known. Pass platform only if " +
       "the user named one in this request; otherwise " +
-      "leave it out and the user's saved default is used. If there is no default, this returns a message asking you to find out " +
-      "which platform they want.",
+      "leave it out and the platform used last or the user's saved default is used. If there is none, this returns a message " +
+      "asking you to find out which platform they want. Set choose to true only when the user's latest message explicitly lets you pick (\"you choose\", " +
+      "\"any of them\", \"just play it\"): the most popular match is played without asking.",
     parameters: {
       type: "object",
       properties: {
         query: { type: "string", description: "What to play, e.g. 'Coldplay Yellow' or 'lo-fi beats'." },
         platform: { type: "string", enum: [...PLATFORMS] },
+        choose: { type: "boolean", description: "Only if the user explicitly said you may pick. Never on a first request." },
       },
       required: ["query"],
     },
@@ -147,24 +161,27 @@ export function musicTools(memory: MemoryService): Tool[] {
       const query = String(args.query ?? "").trim();
       if (!query) return "Error: nothing to play.";
 
-      const platform = parsePlatform(args.platform) ?? parsePlatform(memory.store.preference(PREFERENCE_KEY));
+      const platform =
+        parsePlatform(args.platform) ?? lastPlatform ?? parsePlatform(memory.store.preference(PREFERENCE_KEY));
       if (!platform) {
         return (
           "No platform chosen and no default saved. Ask the user which one to use (YouTube, YouTube Music, Spotify, " +
           `SoundCloud or their local files). After playing, offer to save it as their default with remember (kind preference, key ${PREFERENCE_KEY}).`
         );
       }
-      if (platform === "local") return playLocal(query);
+      lastPlatform = platform;
+      if (platform === "local") return playLocal(query, ctx);
 
       const pick = await resolve(query, ctx.signal);
-      if (pick.kind === "ask") {
+      if (pick.kind === "ask" && args.choose !== true) {
         const options = pick.options.map((t, i) => `${i + 1}) ${describeTrack(t)}`).join("; ");
         return (
           `Several different songs match "${query}": ${options}. Ask the user which one they mean (briefly, by artist), ` +
-          "then call play_music again with that song's title and artist."
+          "then call play_music again with that song's title and artist. If they say to pick, call it again with choose true."
         );
       }
-      return playStreaming(platform, query, pick.kind === "play" ? pick.track : null, ctx.signal);
+      const track = pick.kind === "play" ? pick.track : pick.kind === "ask" ? pick.options[0] : null;
+      return playStreaming(platform, query, track, ctx);
     },
   };
   return [playMusic];
