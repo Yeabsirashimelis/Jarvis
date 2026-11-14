@@ -55,6 +55,21 @@ cd core; cargo run --release
 Press **Space** to start talking, **Space** again to send. Pressing Space
 while Jarvis is speaking interrupts it. **Q** quits.
 
+## Troubleshooting
+
+**"the microphone sent pure silence"** — Windows is handing apps an empty
+signal. Check, in order:
+
+1. The laptop's mic-mute key (often a function key with a crossed-out mic).
+2. Settings → System → Sound → your microphone → **Audio enhancements**:
+   set it to **Off**. On some Intel Smart Sound / Realtek laptops the
+   default effects silence the mic for every app while the Windows level
+   meter still moves.
+3. Settings → Privacy & security → Microphone → allow desktop apps.
+
+Use **Start test** and **Play** on that same page to confirm you can hear
+your own recording before starting Jarvis.
+
 ## Configuration
 
 | Variable | Where | Default |
