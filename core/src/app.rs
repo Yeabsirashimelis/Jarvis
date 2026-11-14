@@ -6,6 +6,7 @@ use crate::brain::{BrainLink, Incoming, Outgoing};
 use crate::keyboard::Key;
 use crate::mic::{MicEvent, Microphone};
 use crate::protocol::{BrainMessage, CoreMessage};
+use crate::speaker::Speaker;
 
 /// println! that works while the terminal is in raw mode.
 macro_rules! out {
@@ -17,6 +18,7 @@ macro_rules! out {
 
 pub struct App {
     mic: Microphone,
+    speaker: Option<Speaker>,
     link: BrainLink,
     turn: u64,
     recording: bool,
@@ -24,8 +26,8 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(mic: Microphone, link: BrainLink) -> Self {
-        Self { mic, link, turn: 0, recording: false, connected: false }
+    pub fn new(mic: Microphone, speaker: Option<Speaker>, link: BrainLink) -> Self {
+        Self { mic, speaker, link, turn: 0, recording: false, connected: false }
     }
 
     pub async fn run(
@@ -61,6 +63,8 @@ impl App {
             return;
         }
 
+        // Barge-in: talking over Jarvis cuts it off immediately.
+        self.stop_speaking();
         self.send(CoreMessage::Interrupt);
         self.turn += 1;
         self.send(CoreMessage::UtteranceStart { turn: self.turn });
@@ -99,11 +103,23 @@ impl App {
     fn on_message(&mut self, msg: BrainMessage) {
         match msg {
             BrainMessage::Transcript { turn, text } if turn == self.turn => out!("you: {text}"),
-            BrainMessage::Speak { turn, text } if turn == self.turn => out!("jarvis: {text}"),
-            BrainMessage::ReplyEnd { .. } | BrainMessage::Stop => {}
+            BrainMessage::Speak { turn, text } if turn == self.turn => {
+                out!("jarvis: {text}");
+                if let Some(speaker) = &self.speaker {
+                    speaker.say(&text);
+                }
+            }
+            BrainMessage::Stop => self.stop_speaking(),
+            BrainMessage::ReplyEnd { .. } => {}
             BrainMessage::Error { message } => out!("error: {message}"),
             // Anything else belongs to a turn that was superseded.
             _ => {}
+        }
+    }
+
+    fn stop_speaking(&self) {
+        if let Some(speaker) = &self.speaker {
+            speaker.stop();
         }
     }
 

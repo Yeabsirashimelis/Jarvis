@@ -4,6 +4,7 @@ mod keyboard;
 mod mic;
 mod protocol;
 mod resample;
+mod speaker;
 
 use tokio::sync::mpsc;
 
@@ -16,9 +17,17 @@ async fn main() -> anyhow::Result<()> {
     println!("microphone: {} ({} Hz)", mic.name, mic.native_rate);
     println!("brain: {url}");
 
+    let speaker = match speaker::Speaker::start(speaker::PiperConfig::from_env()) {
+        Ok(speaker) => Some(speaker),
+        Err(err) => {
+            eprintln!("speech output disabled: {err:#}");
+            None
+        }
+    };
+
     let link = brain::spawn(url);
     let _raw = keyboard::RawMode::enable()?;
     let keys = keyboard::spawn();
 
-    app::App::new(mic, link).run(keys, mic_rx).await
+    app::App::new(mic, speaker, link).run(keys, mic_rx).await
 }
