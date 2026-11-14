@@ -10,6 +10,9 @@ target/
 .env
 .env.local
 
+# Personal data (memory database)
+data/
+
 # Local models and binaries
 models/
 bin/
