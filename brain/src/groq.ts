@@ -1,3 +1,5 @@
+import { pcmToWav } from "./wav.ts";
+
 const BASE_URL = "https://api.groq.com/openai/v1";
 
 export interface ChatMessage {
@@ -59,5 +61,25 @@ export class GroqClient {
         if (delta) yield delta;
       }
     }
+  }
+
+  /** Transcribes 16 kHz mono PCM. */
+  async transcribe(model: string, pcm: Buffer, signal?: AbortSignal): Promise<string> {
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(pcmToWav(pcm))], { type: "audio/wav" }), "utterance.wav");
+    form.append("model", model);
+    form.append("language", "en");
+    form.append("response_format", "json");
+
+    const res = await fetch(`${BASE_URL}/audio/transcriptions`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${this.apiKey}` },
+      body: form,
+      signal,
+    });
+    if (!res.ok) throw new GroqError(res.status, await res.text());
+
+    const data = (await res.json()) as { text?: string };
+    return data.text?.trim() ?? "";
   }
 }
