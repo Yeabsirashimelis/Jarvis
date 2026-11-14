@@ -1,6 +1,7 @@
 // Command Center: mirrors what Jarvis is doing, live, and lets you type to her.
 
 import { Hologram } from "./core.js";
+import { outcome } from "./outcome.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -135,6 +136,33 @@ function removeApproval(id) {
   renderStateLabel();
 }
 
+// --- PC actions ------------------------------------------------------------------
+
+/** Recent actions that needed approval or were refused, newest first. */
+let actions = [];
+
+function upsertAction(entry) {
+  if (!entry.decision) return;
+  actions = [entry, ...actions.filter((e) => e.id !== entry.id)].sort((a, b) => b.id - a.id).slice(0, 8);
+  renderActions();
+}
+
+function renderActions() {
+  $("actions").replaceChildren(
+    ...(actions.length
+      ? actions.map((e) => {
+          const [label, kind] = outcome(e);
+          const hint = [e.command, e.reason && `Refused: ${e.reason}`, e.result].filter(Boolean).join("\n");
+          return el("li", { title: hint }, [
+            el("span", { className: "what", textContent: e.title ?? e.tool }),
+            el("span", { className: `badge ${kind}`, textContent: label }),
+            el("time", { textContent: time(e.at) }),
+          ]);
+        })
+      : [el("li", { className: "empty", textContent: "Changes to your PC, and what you decided, show up here." })]),
+  );
+}
+
 // --- System gauges --------------------------------------------------------------
 
 const CIRCUMFERENCE = 2 * Math.PI * 14;
@@ -218,6 +246,8 @@ function connect() {
         $("approvals").replaceChildren();
         m.approvals.forEach(addApproval);
         renderStateLabel();
+        actions = m.activity;
+        renderActions();
         [...m.feed].reverse().forEach((item) => addFeed(item));
         renderTasks();
         renderStats(m.stats);
@@ -248,6 +278,9 @@ function connect() {
         break;
       case "approval_done":
         removeApproval(m.id);
+        break;
+      case "activity":
+        upsertAction(m.entry);
         break;
       case "level":
         // Her voice while she speaks, yours while she listens.

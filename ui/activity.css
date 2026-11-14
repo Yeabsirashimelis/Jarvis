@@ -1,0 +1,43 @@
+/* Activity log page: builds on app.css tokens. */
+body.log-page { height: auto; min-height: 100%; overflow: auto; display: block; }
+.back { font-size: 13px; text-decoration: none; padding: 6px 12px; border: 1px solid var(--line-hot); border-radius: 999px; }
+
+.log { max-width: 920px; margin: 0 auto; padding: 24px 24px 48px; }
+.log-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
+.intro { margin: 0; max-width: 60ch; color: var(--muted); }
+.filter { display: flex; gap: 6px; }
+.filter button {
+  min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px;
+  border: 1px solid var(--line-hot); background: transparent; color: var(--gold-soft);
+}
+.filter button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1e1006; font-weight: 600; }
+
+.entries { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.entry {
+  display: grid; grid-template-columns: 1fr auto; gap: 6px 16px;
+  padding: 14px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel);
+}
+.entry.decided { border-color: var(--line-hot); }
+.entry.blocked { border-color: rgba(255, 107, 61, 0.45); }
+.entry .what { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.entry .badge { grid-row: 1; grid-column: 2; align-self: start; }
+.entry .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.entry .asked { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.entry pre {
+  grid-column: 1 / -1; margin: 0; padding: 8px 12px; overflow-x: auto;
+  border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, 0.3);
+  font: 12px/1.5 Consolas, "Cascadia Mono", monospace; color: var(--gold-pale); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.entry .reason { grid-column: 1 / -1; font-size: 13px; color: var(--alert-soft); }
+.entry details { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.entry summary { cursor: pointer; color: var(--gold-soft); }
+.entry details p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.empty-log { color: var(--dim); }
+.more { display: block; margin: 20px auto 0; cursor: pointer; font: inherit; }
+.more[hidden] { display: none; }
+
+@media (max-width: 600px) {
+  .log { padding: 16px 16px 40px; }
+  .entry { grid-template-columns: 1fr; }
+  .entry .badge { grid-row: auto; grid-column: 1; justify-self: start; }
+}

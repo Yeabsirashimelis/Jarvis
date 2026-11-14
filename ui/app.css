@@ -157,6 +157,23 @@ a:hover { color: var(--gold-soft); }
 .chat .user { align-self: flex-end; background: rgba(255, 178, 85, 0.14); border-bottom-right-radius: 4px; }
 .chat .jarvis { align-self: flex-start; border: 1px solid var(--line); color: #e2d6c8; border-bottom-left-radius: 4px; }
 
+/* PC actions */
+.panel h2.with-link { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.panel h2.with-link a { font: 500 12px Inter, sans-serif; letter-spacing: 0; text-decoration: none; }
+.actions { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.actions li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; font-size: 13px; }
+.actions .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.actions time { grid-column: 1; color: var(--dim); font-size: 11px; }
+.badge {
+  grid-row: 1 / span 2; grid-column: 2; align-self: center;
+  padding: 2px 9px; border-radius: 999px; border: 1px solid currentColor;
+  font-size: 11px; font-weight: 600; white-space: nowrap;
+}
+.badge.done { color: var(--ok); }
+.badge.running { color: var(--gold-soft); }
+.badge.failed, .badge.blocked { color: var(--alert-soft); }
+.badge.declined, .badge.expired, .badge.cancelled { color: var(--muted); }
+
 /* Approvals */
 .approvals { display: flex; flex-direction: column; gap: 16px; }
 .approvals:empty { display: none; }

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis · Activity Log</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="activity.css">
+</head>
+<body class="log-page">
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 3"/><circle cx="14" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="2" fill="currentColor"/></svg>
+    <span class="name">JARVIS</span>
+    <span class="sub">ACTIVITY LOG</span>
+  </div>
+  <a class="back" href="/">Command Center</a>
+</header>
+
+<main class="log">
+  <div class="log-head">
+    <p class="intro">Everything Jarvis has done for you, newest first: what you asked, what she ran, and what you decided.</p>
+    <div class="filter" role="group" aria-label="Show">
+      <button type="button" data-filter="all" aria-pressed="true">Everything</button>
+      <button type="button" data-filter="decided" aria-pressed="false">Changes to your PC</button>
+    </div>
+  </div>
+  <ol class="entries" id="entries" aria-live="polite"></ol>
+  <p class="empty-log" id="empty" hidden>Nothing here yet.</p>
+  <button type="button" class="ghost more" id="more" hidden>Show older</button>
+</main>
+
+<script type="module" src="activity.js"></script>
+</body>
+</html>
