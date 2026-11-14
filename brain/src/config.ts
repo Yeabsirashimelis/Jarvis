@@ -1,0 +1,27 @@
+export interface Config {
+  groqApiKey: string;
+  chatModel: string;
+  sttModel: string;
+  host: string;
+  port: number;
+  userTitle: string;
+}
+
+function required(name: string): string {
+  const value = process.env[name];
+  if (!value) {
+    throw new Error(`Missing required environment variable ${name}. See brain/.env.example.`);
+  }
+  return value;
+}
+
+export function loadConfig(): Config {
+  return {
+    groqApiKey: required("GROQ_API_KEY"),
+    chatModel: process.env.JARVIS_CHAT_MODEL ?? "openai/gpt-oss-20b",
+    sttModel: process.env.JARVIS_STT_MODEL ?? "whisper-large-v3-turbo",
+    host: process.env.JARVIS_HOST ?? "127.0.0.1",
+    port: Number(process.env.JARVIS_PORT ?? 7777),
+    userTitle: process.env.JARVIS_USER_TITLE ?? "sir",
+  };
+}
