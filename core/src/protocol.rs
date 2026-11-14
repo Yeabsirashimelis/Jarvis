@@ -17,6 +17,7 @@ pub enum CoreMessage {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BrainMessage {
     Transcript { turn: u64, text: String },
+    NoSpeech { turn: u64 },
     Speak { turn: u64, text: String },
     ReplyEnd { turn: u64 },
     Stop,

@@ -112,6 +112,7 @@ impl App {
     fn on_message(&mut self, msg: BrainMessage) {
         match msg {
             BrainMessage::Transcript { turn, text } if turn == self.turn => out!("you: {text}"),
+            BrainMessage::NoSpeech { turn } if turn == self.turn => out!("(didn't catch that, press SPACE to try again)"),
             BrainMessage::Speak { turn, text } if turn == self.turn => {
                 out!("jarvis: {text}");
                 if let Some(speaker) = &self.speaker {
