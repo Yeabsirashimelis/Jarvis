@@ -1,5 +1,6 @@
 mod brain;
 mod protocol;
+mod resample;
 
 use brain::Incoming;
 
