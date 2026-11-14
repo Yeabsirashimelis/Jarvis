@@ -7,6 +7,7 @@ mod protocol;
 mod resample;
 mod speaker;
 mod vad;
+mod wakeword;
 
 use tokio::sync::mpsc;
 
