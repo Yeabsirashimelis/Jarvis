@@ -23,10 +23,55 @@ macro_rules! out {
 
 /// After a reply, how long the speaker must stay silent before listening again.
 const QUIET_BEFORE_FOLLOW_UP: Duration = Duration::from_millis(500);
+/// Give up on a follow-up if the reply never actually plays.
+const MAX_WAIT_FOR_PLAYBACK: Duration = Duration::from_secs(20);
 
-/// Waiting for Jarvis to finish speaking so a follow-up can be heard.
-struct PendingFollowUp {
+#[derive(Debug, PartialEq)]
+enum Gate {
+    Wait,
+    Open,
+    GiveUp,
+}
+
+/// Decides when to listen for a reply after Jarvis speaks. The window opens
+/// only once her audio has actually played and then stayed quiet: the voice
+/// engine can take a second to start, and listening during that silence
+/// would record her own reply and answer it.
+struct FollowUpGate {
+    created: Instant,
+    heard_playback: bool,
     quiet_since: Option<Instant>,
+}
+
+impl FollowUpGate {
+    fn new(now: Instant) -> Self {
+        Self {
+            created: now,
+            heard_playback: false,
+            quiet_since: None,
+        }
+    }
+
+    fn poll(&mut self, now: Instant, speaker_quiet: bool) -> Gate {
+        if !speaker_quiet {
+            self.heard_playback = true;
+            self.quiet_since = None;
+            return Gate::Wait;
+        }
+        if !self.heard_playback {
+            return if now.duration_since(self.created) >= MAX_WAIT_FOR_PLAYBACK {
+                Gate::GiveUp
+            } else {
+                Gate::Wait
+            };
+        }
+        let since = *self.quiet_since.get_or_insert(now);
+        if now.duration_since(since) >= QUIET_BEFORE_FOLLOW_UP {
+            Gate::Open
+        } else {
+            Gate::Wait
+        }
+    }
 }
 
 pub struct App {
@@ -42,7 +87,7 @@ pub struct App {
     trigger: Trigger,
     /// Whether Jarvis said anything this turn (music starts in silence).
     spoke: bool,
-    follow_up: Option<PendingFollowUp>,
+    follow_up: Option<FollowUpGate>,
     mic_level: Level,
     /// Whether the last level update sent was non-zero, so one zero follows it.
     levels_active: bool,
@@ -220,7 +265,7 @@ impl App {
             BrainMessage::ReplyEnd { turn }
                 if turn == self.turn && self.spoke && self.speaker.is_some() =>
             {
-                self.follow_up = Some(PendingFollowUp { quiet_since: None });
+                self.follow_up = Some(FollowUpGate::new(Instant::now()));
             }
             BrainMessage::ReplyEnd { .. } => {}
             BrainMessage::Error { message } => out!("error: {message}"),
@@ -250,7 +295,7 @@ impl App {
 
     /// Opens the follow-up window once Jarvis has been quiet for a moment.
     fn check_follow_up(&mut self) {
-        let Some(pending) = &mut self.follow_up else {
+        let Some(gate) = &mut self.follow_up else {
             return;
         };
         if self.capturing || !self.connected {
@@ -258,14 +303,13 @@ impl App {
             return;
         }
         let quiet = self.speaker.as_ref().is_none_or(|s| s.is_quiet());
-        if !quiet {
-            pending.quiet_since = None;
-            return;
-        }
-        let since = *pending.quiet_since.get_or_insert_with(Instant::now);
-        if since.elapsed() >= QUIET_BEFORE_FOLLOW_UP {
-            self.follow_up = None;
-            let _ = self.listener.send(listener::Command::FollowUp);
+        match gate.poll(Instant::now(), quiet) {
+            Gate::Wait => {}
+            Gate::GiveUp => self.follow_up = None,
+            Gate::Open => {
+                self.follow_up = None;
+                let _ = self.listener.send(listener::Command::FollowUp);
+            }
         }
     }
 
@@ -277,5 +321,50 @@ impl App {
 
     fn send(&self, msg: CoreMessage) {
         let _ = self.link.tx.send(Outgoing::Control(msg));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MS: fn(u64) -> Duration = Duration::from_millis;
+
+    #[test]
+    fn waits_through_silence_before_the_reply_starts_playing() {
+        let t0 = Instant::now();
+        let mut gate = FollowUpGate::new(t0);
+        // The voice engine is still loading: silent for two seconds.
+        for ms in (0..2000).step_by(100) {
+            assert_eq!(gate.poll(t0 + MS(ms), true), Gate::Wait);
+        }
+    }
+
+    #[test]
+    fn opens_after_playback_ends_and_stays_quiet() {
+        let t0 = Instant::now();
+        let mut gate = FollowUpGate::new(t0);
+        assert_eq!(gate.poll(t0 + MS(800), false), Gate::Wait); // speaking
+        assert_eq!(gate.poll(t0 + MS(3000), true), Gate::Wait); // just finished
+        assert_eq!(gate.poll(t0 + MS(3300), true), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(3500), true), Gate::Open);
+    }
+
+    #[test]
+    fn a_pause_between_sentences_restarts_the_wait() {
+        let t0 = Instant::now();
+        let mut gate = FollowUpGate::new(t0);
+        gate.poll(t0, false);
+        assert_eq!(gate.poll(t0 + MS(1000), true), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(1300), false), Gate::Wait); // next sentence
+        assert_eq!(gate.poll(t0 + MS(2000), true), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(2500), true), Gate::Open);
+    }
+
+    #[test]
+    fn gives_up_if_nothing_ever_plays() {
+        let t0 = Instant::now();
+        let mut gate = FollowUpGate::new(t0);
+        assert_eq!(gate.poll(t0 + MAX_WAIT_FOR_PLAYBACK, true), Gate::GiveUp);
     }
 }
