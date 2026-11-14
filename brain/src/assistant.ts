@@ -94,9 +94,10 @@ export class Assistant {
     };
 
     try {
-      for await (const delta of this.groq.streamChat(this.config.chatModel, messages, signal)) {
-        reply += delta;
-        chunker.push(delta).forEach(speak);
+      for await (const event of this.groq.streamChat(this.config.chatModel, messages, { signal })) {
+        if (event.type !== "text") continue;
+        reply += event.text;
+        chunker.push(event.text).forEach(speak);
       }
       const rest = chunker.flush();
       if (rest) speak(rest);

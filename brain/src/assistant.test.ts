@@ -19,11 +19,11 @@ const oneSecond = Buffer.alloc(32_000);
 function fakeGroq(transcript: string, deltas: string[]): GroqClient {
   return {
     transcribe: async () => transcript,
-    async *streamChat(_model: string, _messages: unknown, signal?: AbortSignal) {
+    async *streamChat(_model: string, _messages: unknown, options?: { signal?: AbortSignal }) {
       for (const d of deltas) {
         await new Promise((r) => setTimeout(r, 5));
-        if (signal?.aborted) throw new Error("aborted");
-        yield d;
+        if (options?.signal?.aborted) throw new Error("aborted");
+        yield { type: "text", text: d };
       }
     },
   } as unknown as GroqClient;
