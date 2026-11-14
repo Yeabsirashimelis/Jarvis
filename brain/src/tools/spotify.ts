@@ -22,15 +22,41 @@ export function titleMatches(track: Track, embedTitle: string): boolean {
   return wanted.length > 0 && (found === wanted || found.startsWith(`${wanted} `) || found.includes(wanted));
 }
 
+/** Ids already found this session, so a song is only looked up once. */
+const found = new Map<string, string>();
+
 export async function findTrackId(track: Track, signal?: AbortSignal): Promise<string | null> {
+  const key = `${baseTitle(track.title)}|${normalize(track.artist)}`;
+  const cached = found.get(key);
+  if (cached) return cached;
+
+  // The search endpoint occasionally drops connections; one retry covers it.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const id = await searchTrackId(track, signal);
+      if (id) found.set(key, id);
+      return id;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      console.warn("[spotify] track lookup failed:", err instanceof Error ? err.message : err);
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  return null;
+}
+
+async function searchTrackId(track: Track, signal?: AbortSignal): Promise<string | null> {
   const query = `site:open.spotify.com/track ${track.title} ${track.artist}`;
   const res = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
     headers: { "User-Agent": "Mozilla/5.0" },
     signal,
   });
-  if (!res.ok) return null;
+  // Errors and empty pages are usually momentary; throwing lets the caller retry.
+  if (!res.ok) throw new Error(`search returned ${res.status}`);
+  const ids = trackIds(await res.text());
+  if (ids.length === 0) throw new Error("search returned no Spotify links");
 
-  for (const id of trackIds(await res.text()).slice(0, 5)) {
+  for (const id of ids.slice(0, 5)) {
     const embed = await fetch(`https://open.spotify.com/oembed?url=https://open.spotify.com/track/${id}`, { signal });
     if (!embed.ok) continue;
     const { title } = (await embed.json()) as { title?: string };
