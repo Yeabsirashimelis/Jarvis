@@ -15,6 +15,7 @@ export async function createAssistant(config: Config, send: (message: BrainMessa
   // Load the embedding model now so the first request does not wait for it.
   void embedder.embed("warm up").catch((err) => console.error("memory search unavailable:", err));
 
-  const tools = await createTools(config, memory);
-  return new Assistant({ config, groq: new GroqClient(config.groqApiKey), tools, send, memory });
+  const groq = new GroqClient(config.groqApiKey);
+  const tools = await createTools(config, memory, { groq, embedder });
+  return new Assistant({ config, groq, tools, send, memory });
 }

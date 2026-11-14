@@ -1,14 +1,25 @@
 import type { Config } from "../config.ts";
+import type { GroqClient } from "../groq.ts";
+import type { Embedder } from "../memory/embedder.ts";
 import type { MemoryService } from "../memory/index.ts";
 import { appTools } from "./apps.ts";
 import { mediaTools } from "./media.ts";
 import { memoryTools } from "./memory.ts";
 import { musicTools } from "./music.ts";
 import { ToolRegistry } from "./registry.ts";
+import { researchTools } from "./research.ts";
 import { weatherTools } from "./weather.ts";
 import { webTools } from "./web.ts";
 
 /** Builds the registry with every tool Jarvis can use. */
-export async function createTools(_config: Config, memory: MemoryService): Promise<ToolRegistry> {
-  return new ToolRegistry().register(...memoryTools(memory), ...appTools(), ...webTools(), ...mediaTools(), ...musicTools(memory), ...weatherTools(memory));
+export async function createTools(
+  config: Config,
+  memory: MemoryService,
+  services: { groq: GroqClient; embedder: Embedder },
+): Promise<ToolRegistry> {
+  const models = [config.chatModel, ...config.fallbackModels];
+  return new ToolRegistry().register(
+    ...memoryTools(memory), ...appTools(), ...webTools(), ...mediaTools(), ...musicTools(memory), ...weatherTools(memory),
+    ...researchTools({ ...services, models, memory, reportsDir: config.reportsDir }),
+  );
 }

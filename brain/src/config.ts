@@ -1,3 +1,5 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export interface Config {
@@ -11,6 +13,8 @@ export interface Config {
   userTitle: string;
   /** Where personal data such as the memory database lives. */
   dataDir: string;
+  /** Where research reports are saved. */
+  reportsDir: string;
 }
 
 function required(name: string): string {
@@ -34,5 +38,6 @@ export function loadConfig(): Config {
     port: Number(process.env.JARVIS_PORT ?? 7777),
     userTitle: process.env.JARVIS_USER_TITLE ?? "sir",
     dataDir: process.env.JARVIS_DATA_DIR ?? fileURLToPath(new URL("../../data", import.meta.url)),
+    reportsDir: process.env.JARVIS_REPORTS_DIR ?? join(homedir(), "Documents", "Jarvis", "Research"),
   };
 }

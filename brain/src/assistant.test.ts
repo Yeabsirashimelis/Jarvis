@@ -21,6 +21,7 @@ const config: Config = {
   port: 0,
   userTitle: "sir",
   dataDir: ":memory:",
+  reportsDir: ":memory:",
 };
 
 const oneSecond = Buffer.alloc(32_000);
