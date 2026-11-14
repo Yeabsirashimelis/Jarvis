@@ -1,6 +1,7 @@
 // Command Center: mirrors what Jarvis is doing, live, and lets you type to her.
 
-import { Hologram } from "./core.js";
+import { Core } from "./core.js";
+import { Loudness } from "./loudness.js";
 import { outcome } from "./outcome.js";
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +14,7 @@ const STATE_LABELS = {
 };
 
 const view = { state: "idle", tasks: [], feed: [], coreConnected: false, online: false };
-const hologram = new Hologram($("core"));
+const core = new Core($("core"));
 
 function time(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -33,7 +34,7 @@ function setState(state) {
   document.body.classList.add(`state-${state}`);
   view.state = state;
   renderStateLabel();
-  hologram.setState(state);
+  core.setState(state);
   if (state === "listening") $("caption").textContent = "I'm listening…";
 }
 
@@ -115,7 +116,7 @@ function addApproval(request) {
   const fill = el("span");
   fill.animate([{ transform: `scaleX(${remaining / APPROVAL_MS})` }, { transform: "scaleX(0)" }], { duration: remaining, fill: "forwards" });
   const card = el("article", { className: "panel approval" }, [
-    el("h2", { textContent: "APPROVAL NEEDED" }),
+    el("h2", { textContent: "NEEDS YOUR OK" }),
     el("div", { className: "approval-title", textContent: request.title }),
     ...(request.detail ? [el("div", { className: "approval-detail", textContent: request.detail })] : []),
     ...(request.command ? [el("pre", { textContent: request.command })] : []),
@@ -123,17 +124,25 @@ function addApproval(request) {
     el("div", { className: "approval-actions" }, [
       el("button", { type: "button", className: "approve", textContent: "Approve", onclick: () => answer(true) }),
       el("button", { type: "button", className: "cancel", textContent: "Cancel", onclick: () => answer(false) }),
-      el("span", { className: "hint", textContent: "or say yes / no" }),
     ]),
+    el("p", { className: "hint", textContent: "Or just say “yes” or “cancel”." }),
   ]);
   card.dataset.approval = request.id;
   $("approvals").append(card);
   renderStateLabel();
+  renderNeedsOk();
+}
+
+function renderNeedsOk() {
+  const count = $("approvals").children.length;
+  $("needs-ok").hidden = count === 0;
+  $("needs-ok-text").textContent = `${count} needs your OK`;
 }
 
 function removeApproval(id) {
   document.querySelector(`[data-approval="${id}"]`)?.remove();
   renderStateLabel();
+  renderNeedsOk();
 }
 
 // --- PC actions ------------------------------------------------------------------
@@ -162,6 +171,27 @@ function renderActions() {
       : [el("li", { className: "empty", textContent: "Changes to your PC, and what you decided, show up here." })]),
   );
 }
+
+// Each voice is scaled against its own recent peak.
+const loudness = { mic: new Loudness(), voice: new Loudness() };
+
+// --- Voice bars ------------------------------------------------------------------
+
+/** A row of bars that scroll the recent loudness past, newest in the middle. */
+const wave = {
+  bars: Array.from({ length: 13 }, () => $("wave").appendChild(document.createElement("span"))),
+  history: new Array(7).fill(0),
+  push(value) {
+    const v = Math.min(1, Math.max(0, value));
+    this.history = [v, ...this.history].slice(0, 7);
+    // Mirror the history out from the centre bar.
+    this.bars.forEach((bar, i) => {
+      const age = Math.abs(i - 6);
+      const jitter = 0.75 + 0.25 * Math.sin(i * 2.3 + performance.now() / 90);
+      bar.style.transform = `scaleY(${Math.max(0.12, (this.history[age] ?? 0) * jitter)})`;
+    });
+  },
+};
 
 // --- System gauges --------------------------------------------------------------
 
@@ -208,7 +238,7 @@ function renderLink() {
   const pill = $("link-status");
   pill.classList.remove("online", "partial", "offline");
   document.body.classList.toggle("offline", !view.online);
-  hologram.setOffline(!view.online);
+  core.setOffline(!view.online);
   if (!view.online) {
     pill.classList.add("offline");
     $("link-text").textContent = "Brain offline · reconnecting";
@@ -245,6 +275,7 @@ function connect() {
         m.chat.forEach(addChat);
         $("approvals").replaceChildren();
         m.approvals.forEach(addApproval);
+        renderNeedsOk();
         renderStateLabel();
         actions = m.activity;
         renderActions();
@@ -284,7 +315,11 @@ function connect() {
         break;
       case "level":
         // Her voice while she speaks, yours while she listens.
-        hologram.setLevel(Math.max(m.mic, m.voice));
+        {
+          const level = Math.max(loudness.mic.level(m.mic), loudness.voice.level(m.voice));
+          core.setLevel(level);
+          wave.push(level);
+        }
         break;
     }
   };

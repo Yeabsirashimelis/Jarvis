@@ -1,5 +1,5 @@
 :root {
-  --bg: #05080d;
+  --bg: #08070a;
   --panel: rgba(22, 16, 9, 0.72);
   --panel-hot: rgba(36, 24, 10, 0.78);
   --line: rgba(255, 178, 85, 0.18);
@@ -17,6 +17,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; }
 body {
   display: flex;
@@ -25,10 +26,9 @@ body {
   overflow: hidden;
   background-color: var(--bg);
   background-image:
-    radial-gradient(ellipse 70% 60% at 50% 38%, #0f1a26 0%, #08111b 45%, transparent 80%),
-    linear-gradient(rgba(255, 178, 85, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 178, 85, 0.03) 1px, transparent 1px);
-  background-size: auto, 44px 44px, 44px 44px;
+    linear-gradient(rgba(255, 178, 85, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 178, 85, 0.035) 1px, transparent 1px);
+  background-size: 44px 44px;
   color: var(--text);
   font: 14px/1.5 Inter, system-ui, sans-serif;
 }
@@ -79,7 +79,7 @@ a:hover { color: var(--gold-soft); }
   .center { order: -1; flex-basis: 100%; }
   .column { max-width: none; }
   /* A decision waiting on the user goes above everything else. */
-  .left:has(.approval) { order: -2; }
+  .right:has(.approval) { order: -2; }
 }
 
 .panel {
@@ -132,7 +132,13 @@ a:hover { color: var(--gold-soft); }
 .gauge text { fill: var(--text); font: 8px Inter, sans-serif; text-anchor: middle; }
 
 /* Core */
-.core { width: min(560px, 100%, 60vh); aspect-ratio: 1; display: block; }
+.core { width: min(460px, 100%, 56vh); aspect-ratio: 1; display: block; }
+.offline .core { filter: grayscale(0.8); }
+
+/* Voice bars: both voices, as heard */
+.wave { display: flex; align-items: center; justify-content: center; gap: 4px; height: 30px; opacity: 0; transition: opacity 0.3s; }
+.state-listening .wave, .state-speaking .wave { opacity: 1; }
+.wave span { width: 3px; height: 100%; border-radius: 2px; background: var(--gold); transform: scaleY(0.12); transform-origin: center; transition: transform 0.09s linear; }
 .state-label { font: 500 12px Orbitron, sans-serif; letter-spacing: 0.32em; color: var(--gold); margin-top: 4px; }
 .caption {
   font-size: 18px; text-align: center; max-width: 560px; min-height: 1.5em; color: var(--text);
@@ -182,6 +188,8 @@ a:hover { color: var(--gold-soft); }
   box-shadow: 0 0 26px rgba(255, 107, 61, 0.16);
 }
 .approval h2 { color: var(--alert-soft); }
+.pill.needs-ok { border-color: rgba(255, 107, 61, 0.55); color: var(--alert-soft); }
+.pill.needs-ok .dot { background: var(--alert); box-shadow: 0 0 8px var(--alert); }
 .approval-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
 .approval-detail { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--muted); white-space: pre-line; }
 .approval pre {
@@ -191,11 +199,11 @@ a:hover { color: var(--gold-soft); }
 }
 .approval .countdown { position: relative; height: 3px; margin-top: 12px; border-radius: 2px; background: rgba(255, 107, 61, 0.2); overflow: hidden; }
 .approval .countdown span { position: absolute; inset: 0; transform-origin: left; background: var(--alert); }
-.approval-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.approval-actions button { min-height: 40px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; }
-.approval-actions .approve { border: 0; background: var(--gold); color: #1e1006; }
-.approval-actions .cancel { border: 1px solid var(--line-hot); background: transparent; color: var(--gold-soft); }
-.approval-actions .hint { margin-left: auto; font-size: 12px; color: var(--dim); }
+.approval-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.approval-actions button { min-height: 44px; padding: 0 18px; border-radius: 10px; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.approval-actions .approve { border: 0; background: var(--alert); color: #1e0b04; box-shadow: 0 0 18px rgba(255, 107, 61, 0.35); }
+.approval-actions .cancel { border: 1px solid rgba(255, 107, 61, 0.45); background: transparent; color: var(--text); }
+.approval .hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); }
 
 /* Talk bar */
 .talk { flex: 0 0 auto; display: flex; justify-content: center; padding: 10px 24px 20px; }

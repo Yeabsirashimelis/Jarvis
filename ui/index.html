@@ -17,13 +17,13 @@
   </div>
   <div class="clock" id="clock">--:--</div>
   <div class="links">
+    <span class="pill needs-ok" id="needs-ok" hidden><span class="dot"></span><span id="needs-ok-text"></span></span>
     <span class="pill" id="link-status"><span class="dot"></span><span id="link-text">Connecting…</span></span>
   </div>
 </header>
 
 <main class="grid">
   <section class="column left" aria-label="Tasks">
-    <div id="approvals" class="approvals" aria-live="assertive"></div>
     <article class="panel working" id="working" hidden>
       <h2>WORKING ON</h2>
       <div class="working-label" id="working-label"></div>
@@ -40,10 +40,12 @@
     <canvas class="core" id="core" role="img" aria-label="Jarvis core"></canvas>
     <div class="state-label" id="state-label">STANDING BY</div>
     <div class="caption" id="caption">Say “Hey Jarvis”, or type below.</div>
+    <div class="wave" id="wave" aria-hidden="true"></div>
     <ol class="chat" id="chat" aria-label="Conversation" aria-live="polite"></ol>
   </section>
 
   <section class="column right" aria-label="Status">
+    <div id="approvals" class="approvals" aria-live="assertive"></div>
     <article class="panel">
       <h2>LIVE FEED</h2>
       <ul class="feed" id="feed"><li class="empty">Reports, documents and alerts appear here.</li></ul>
