@@ -1,5 +1,7 @@
 // Command Center: mirrors what Jarvis is doing, live, and lets you type to her.
 
+import { Hologram } from "./core.js";
+
 const $ = (id) => document.getElementById(id);
 
 const STATE_LABELS = {
@@ -10,6 +12,7 @@ const STATE_LABELS = {
 };
 
 const view = { tasks: [], feed: [], coreConnected: false, online: false };
+const hologram = new Hologram($("core"));
 
 function time(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -28,6 +31,7 @@ function setState(state) {
   document.body.classList.remove("state-idle", "state-listening", "state-thinking", "state-speaking");
   document.body.classList.add(`state-${state}`);
   $("state-label").textContent = STATE_LABELS[state] ?? state.toUpperCase();
+  hologram.setState(state);
   if (state === "listening") $("caption").textContent = "I'm listening…";
 }
 
@@ -134,6 +138,7 @@ function renderLink() {
   const pill = $("link-status");
   pill.classList.remove("online", "partial", "offline");
   document.body.classList.toggle("offline", !view.online);
+  hologram.setOffline(!view.online);
   if (!view.online) {
     pill.classList.add("offline");
     $("link-text").textContent = "Brain offline · reconnecting";
@@ -192,6 +197,10 @@ function connect() {
         break;
       case "stats":
         renderStats(m.stats);
+        break;
+      case "level":
+        // Her voice while she speaks, yours while she listens.
+        hologram.setLevel(Math.max(m.mic, m.voice));
         break;
     }
   };
