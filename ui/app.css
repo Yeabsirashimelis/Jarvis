@@ -1,5 +1,5 @@
 :root {
-  --bg: #08070a;
+  --bg: #05080d;
   --panel: rgba(22, 16, 9, 0.72);
   --panel-hot: rgba(36, 24, 10, 0.78);
   --line: rgba(255, 178, 85, 0.18);
@@ -25,9 +25,10 @@ body {
   overflow: hidden;
   background-color: var(--bg);
   background-image:
-    linear-gradient(rgba(255, 178, 85, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 178, 85, 0.035) 1px, transparent 1px);
-  background-size: 44px 44px;
+    radial-gradient(ellipse 70% 60% at 50% 38%, #0f1a26 0%, #08111b 45%, transparent 80%),
+    linear-gradient(rgba(255, 178, 85, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 178, 85, 0.03) 1px, transparent 1px);
+  background-size: auto, 44px 44px, 44px 44px;
   color: var(--text);
   font: 14px/1.5 Inter, system-ui, sans-serif;
 }
@@ -129,7 +130,7 @@ a:hover { color: var(--gold-soft); }
 .gauge text { fill: var(--text); font: 8px Inter, sans-serif; text-anchor: middle; }
 
 /* Core */
-.core { width: min(460px, 100%, 54vh); aspect-ratio: 1; display: block; }
+.core { width: min(560px, 100%, 60vh); aspect-ratio: 1; display: block; }
 .state-label { font: 500 12px Orbitron, sans-serif; letter-spacing: 0.32em; color: var(--gold); margin-top: 4px; }
 .caption {
   font-size: 18px; text-align: center; max-width: 560px; min-height: 1.5em; color: var(--text);
