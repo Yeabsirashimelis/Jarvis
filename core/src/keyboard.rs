@@ -39,7 +39,9 @@ pub fn spawn() -> mpsc::UnboundedReceiver<Key> {
                 }
                 let mapped = match key.code {
                     KeyCode::Char(' ') => Key::Talk,
-                    KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => Key::Quit,
+                    KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                        Key::Quit
+                    }
                     KeyCode::Char('q') | KeyCode::Esc => Key::Quit,
                     _ => continue,
                 };

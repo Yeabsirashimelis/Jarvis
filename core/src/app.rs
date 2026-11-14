@@ -28,8 +28,19 @@ pub struct App {
 }
 
 impl App {
-    pub fn new(listener: std_mpsc::Sender<listener::Command>, speaker: Option<Speaker>, link: BrainLink) -> Self {
-        Self { listener, speaker, link, turn: 0, capturing: false, connected: false }
+    pub fn new(
+        listener: std_mpsc::Sender<listener::Command>,
+        speaker: Option<Speaker>,
+        link: BrainLink,
+    ) -> Self {
+        Self {
+            listener,
+            speaker,
+            link,
+            turn: 0,
+            capturing: false,
+            connected: false,
+        }
     }
 
     pub async fn run(
@@ -51,7 +62,11 @@ impl App {
     }
 
     fn on_talk_key(&mut self) {
-        let cmd = if self.capturing { listener::Command::Stop } else { listener::Command::Start };
+        let cmd = if self.capturing {
+            listener::Command::Stop
+        } else {
+            listener::Command::Start
+        };
         let _ = self.listener.send(cmd);
     }
 
@@ -84,13 +99,18 @@ impl App {
                     let _ = self.link.tx.send(Outgoing::Audio(pcm));
                 }
             }
-            listener::Event::Ended { had_speech, silent_mic } => {
+            listener::Event::Ended {
+                had_speech,
+                silent_mic,
+            } => {
                 if !self.capturing {
                     return;
                 }
                 self.capturing = false;
                 if silent_mic {
-                    out!("warning: the microphone sent pure silence. It may be muted in hardware (check the mic-mute key).");
+                    out!(
+                        "warning: the microphone sent pure silence. It may be muted in hardware (check the mic-mute key)."
+                    );
                 }
                 if had_speech {
                     self.send(CoreMessage::UtteranceEnd { turn: self.turn });

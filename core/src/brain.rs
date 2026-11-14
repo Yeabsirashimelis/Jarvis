@@ -29,10 +29,17 @@ pub fn spawn(url: String) -> BrainLink {
     let (out_tx, out_rx) = mpsc::unbounded_channel();
     let (in_tx, in_rx) = mpsc::unbounded_channel();
     tokio::spawn(run(url, out_rx, in_tx));
-    BrainLink { tx: out_tx, rx: in_rx }
+    BrainLink {
+        tx: out_tx,
+        rx: in_rx,
+    }
 }
 
-async fn run(url: String, mut out_rx: mpsc::UnboundedReceiver<Outgoing>, in_tx: mpsc::UnboundedSender<Incoming>) {
+async fn run(
+    url: String,
+    mut out_rx: mpsc::UnboundedReceiver<Outgoing>,
+    in_tx: mpsc::UnboundedSender<Incoming>,
+) {
     let mut backoff = Duration::from_millis(250);
 
     loop {
@@ -50,7 +57,10 @@ async fn run(url: String, mut out_rx: mpsc::UnboundedReceiver<Outgoing>, in_tx: 
         while out_rx.try_recv().is_ok() {}
 
         let (mut sink, mut stream) = ws.split();
-        let hello = serde_json::to_string(&CoreMessage::Hello { version: PROTOCOL_VERSION }).unwrap();
+        let hello = serde_json::to_string(&CoreMessage::Hello {
+            version: PROTOCOL_VERSION,
+        })
+        .unwrap();
         if sink.send(Message::text(hello)).await.is_err() {
             continue;
         }

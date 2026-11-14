@@ -108,7 +108,13 @@ impl WakeWord {
         }
 
         // One embedding from the latest 76 mel frames.
-        let window: Vec<f32> = self.mel_frames.iter().skip(self.mel_frames.len() - MEL_WINDOW).flatten().copied().collect();
+        let window: Vec<f32> = self
+            .mel_frames
+            .iter()
+            .skip(self.mel_frames.len() - MEL_WINDOW)
+            .flatten()
+            .copied()
+            .collect();
         let outputs = self.embedding.run(ort::inputs![
             "input_1" => Tensor::from_array(Array4::from_shape_vec((1, MEL_WINDOW, MEL_BINS, 1), window)?)?,
         ])?;
@@ -133,13 +139,20 @@ impl WakeWord {
             .flatten()
             .copied()
             .collect();
-        let outputs = self.detector.run(ort::inputs![
-            Tensor::from_array(Array3::from_shape_vec((1, EMBEDDING_WINDOW, EMBEDDING), window)?)?,
-        ])?;
+        let outputs =
+            self.detector
+                .run(ort::inputs![Tensor::from_array(Array3::from_shape_vec(
+                    (1, EMBEDDING_WINDOW, EMBEDDING),
+                    window
+                )?)?,])?;
         let (_, score) = outputs[0].try_extract_tensor::<f32>()?;
         let score = score.first().copied().unwrap_or(0.0);
 
         self.predictions += 1;
-        Ok(Some(if self.predictions <= WARMUP_PREDICTIONS { 0.0 } else { score }))
+        Ok(Some(if self.predictions <= WARMUP_PREDICTIONS {
+            0.0
+        } else {
+            score
+        }))
     }
 }

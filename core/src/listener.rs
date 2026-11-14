@@ -51,38 +51,46 @@ pub fn models_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../models"))
 }
 
-pub fn spawn(audio: mpsc::Receiver<Vec<f32>>, events: tokio_mpsc::UnboundedSender<Event>) -> anyhow::Result<Listener> {
+pub fn spawn(
+    audio: mpsc::Receiver<Vec<f32>>,
+    events: tokio_mpsc::UnboundedSender<Event>,
+) -> anyhow::Result<Listener> {
     let (cmd_tx, cmd_rx) = mpsc::channel();
     let (ready_tx, ready_rx) = mpsc::channel();
 
-    std::thread::Builder::new().name("listener".into()).spawn(move || {
-        let setup = || -> anyhow::Result<(Vad, Option<WakeWord>)> {
-            let env = ort::init().build().context("starting ONNX Runtime")?;
-            let dir = models_dir();
-            let vad = Vad::load(&env, &dir.join("silero_vad.onnx"))
-                .context("voice activity model missing; run scripts/setup-listening.ps1")?;
-            let wake = match WakeWord::load(&env, &dir, WAKE_MODEL) {
-                Ok(w) => Some(w),
-                Err(err) => {
-                    eprintln!("wake word disabled: {err:#}");
-                    None
-                }
+    std::thread::Builder::new()
+        .name("listener".into())
+        .spawn(move || {
+            let setup = || -> anyhow::Result<(Vad, Option<WakeWord>)> {
+                let env = ort::init().build().context("starting ONNX Runtime")?;
+                let dir = models_dir();
+                let vad = Vad::load(&env, &dir.join("silero_vad.onnx"))
+                    .context("voice activity model missing; run scripts/setup-listening.ps1")?;
+                let wake = match WakeWord::load(&env, &dir, WAKE_MODEL) {
+                    Ok(w) => Some(w),
+                    Err(err) => {
+                        eprintln!("wake word disabled: {err:#}");
+                        None
+                    }
+                };
+                Ok((vad, wake))
             };
-            Ok((vad, wake))
-        };
-        match setup() {
-            Ok((vad, wake)) => {
-                let _ = ready_tx.send(Ok(wake.is_some()));
-                Worker::new(vad, wake, events).run(audio, cmd_rx);
+            match setup() {
+                Ok((vad, wake)) => {
+                    let _ = ready_tx.send(Ok(wake.is_some()));
+                    Worker::new(vad, wake, events).run(audio, cmd_rx);
+                }
+                Err(err) => {
+                    let _ = ready_tx.send(Err(err));
+                }
             }
-            Err(err) => {
-                let _ = ready_tx.send(Err(err));
-            }
-        }
-    })?;
+        })?;
 
     let wake_word_enabled = ready_rx.recv().context("listener thread exited")??;
-    Ok(Listener { commands: cmd_tx, wake_word_enabled })
+    Ok(Listener {
+        commands: cmd_tx,
+        wake_word_enabled,
+    })
 }
 
 struct Capture {
@@ -101,7 +109,13 @@ struct Worker {
 
 impl Worker {
     fn new(vad: Vad, wake: Option<WakeWord>, events: tokio_mpsc::UnboundedSender<Event>) -> Self {
-        Self { vad, wake, events, capture: None, vad_pending: Vec::new() }
+        Self {
+            vad,
+            wake,
+            events,
+            capture: None,
+            vad_pending: Vec::new(),
+        }
     }
 
     fn run(&mut self, audio: mpsc::Receiver<Vec<f32>>, commands: mpsc::Receiver<Command>) {
@@ -121,7 +135,10 @@ impl Worker {
 
     fn process(&mut self, block: &[f32]) -> anyhow::Result<()> {
         if let Some(wake) = &mut self.wake {
-            let samples: Vec<i16> = block.iter().map(|&s| (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16).collect();
+            let samples: Vec<i16> = block
+                .iter()
+                .map(|&s| (s.clamp(-1.0, 1.0) * i16::MAX as f32) as i16)
+                .collect();
             let score = wake.push(&samples)?;
             if self.capture.is_none() && score.is_some_and(|s| s >= WAKE_THRESHOLD) {
                 self.start(Trigger::WakeWord);
@@ -130,7 +147,9 @@ impl Worker {
             }
         }
 
-        let Some(capture) = &mut self.capture else { return Ok(()) };
+        let Some(capture) = &mut self.capture else {
+            return Ok(());
+        };
         capture.peak = block.iter().fold(capture.peak, |p, s| p.max(s.abs()));
         let mut pcm = Vec::with_capacity(block.len() * 2);
         to_pcm16(block, &mut pcm);
@@ -157,16 +176,24 @@ impl Worker {
     fn start(&mut self, trigger: Trigger) {
         self.vad.reset();
         self.vad_pending.clear();
-        self.capture = Some(Capture { endpointer: Endpointer::new(EndpointConfig::default()), peak: 0.0 });
+        self.capture = Some(Capture {
+            endpointer: Endpointer::new(EndpointConfig::default()),
+            peak: 0.0,
+        });
         let _ = self.events.send(Event::Started(trigger));
     }
 
     fn end(&mut self, had_speech: bool) {
-        let Some(capture) = self.capture.take() else { return };
+        let Some(capture) = self.capture.take() else {
+            return;
+        };
         // Start fresh so the tail of this request can't re-trigger the wake word.
         if let Some(wake) = &mut self.wake {
             wake.reset();
         }
-        let _ = self.events.send(Event::Ended { had_speech, silent_mic: capture.peak == 0.0 });
+        let _ = self.events.send(Event::Ended {
+            had_speech,
+            silent_mic: capture.peak == 0.0,
+        });
     }
 }

@@ -25,7 +25,11 @@ impl Vad {
             .map_err(ort::Error::<()>::from)?
             .commit_from_file(model)
             .with_context(|| format!("loading {}", model.display()))?;
-        Ok(Self { session, state: Array3::zeros((2, 1, 128)), context: [0.0; CONTEXT] })
+        Ok(Self {
+            session,
+            state: Array3::zeros((2, 1, 128)),
+            context: [0.0; CONTEXT],
+        })
     }
 
     pub fn reset(&mut self) {
@@ -49,7 +53,12 @@ impl Vad {
             "sr" => Tensor::from_array(((), vec![16_000i64]))?,
         ])?;
 
-        let probability = outputs["output"].try_extract_array::<f32>()?.iter().copied().next().unwrap_or(0.0);
+        let probability = outputs["output"]
+            .try_extract_array::<f32>()?
+            .iter()
+            .copied()
+            .next()
+            .unwrap_or(0.0);
         self.state = outputs["stateN"]
             .try_extract_array::<f32>()?
             .to_owned()

@@ -13,7 +13,12 @@ pub struct Resampler {
 
 impl Resampler {
     pub fn new(from_rate: u32, to_rate: u32) -> Self {
-        Self { from: from_rate as u64, to: to_rate as u64, pos: 0, last: 0.0 }
+        Self {
+            from: from_rate as u64,
+            to: to_rate as u64,
+            pos: 0,
+            last: 0.0,
+        }
     }
 
     /// Resamples one block of mono input, carrying state across calls.
@@ -25,7 +30,11 @@ impl Resampler {
         while self.pos < len * self.to {
             let whole = self.pos / self.to;
             let frac = (self.pos % self.to) as f32 / self.to as f32;
-            let a = if whole == 0 { self.last } else { input[whole as usize - 1] };
+            let a = if whole == 0 {
+                self.last
+            } else {
+                input[whole as usize - 1]
+            };
             let b = input[whole as usize];
             out.push(a + (b - a) * frac);
             self.pos += self.from;
@@ -41,7 +50,11 @@ pub fn downmix(input: &[f32], channels: usize, out: &mut Vec<f32>) {
         out.extend_from_slice(input);
         return;
     }
-    out.extend(input.chunks_exact(channels).map(|frame| frame.iter().sum::<f32>() / channels as f32));
+    out.extend(
+        input
+            .chunks_exact(channels)
+            .map(|frame| frame.iter().sum::<f32>() / channels as f32),
+    );
 }
 
 /// Converts float samples to little-endian 16-bit PCM bytes.

@@ -38,8 +38,15 @@ mod tests {
 
     #[test]
     fn parses_brain_messages() {
-        let msg: BrainMessage = serde_json::from_str(r#"{"type":"speak","turn":3,"text":"Hello, sir."}"#).unwrap();
-        assert_eq!(msg, BrainMessage::Speak { turn: 3, text: "Hello, sir.".into() });
+        let msg: BrainMessage =
+            serde_json::from_str(r#"{"type":"speak","turn":3,"text":"Hello, sir."}"#).unwrap();
+        assert_eq!(
+            msg,
+            BrainMessage::Speak {
+                turn: 3,
+                text: "Hello, sir.".into()
+            }
+        );
         let msg: BrainMessage = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
         assert_eq!(msg, BrainMessage::Stop);
     }

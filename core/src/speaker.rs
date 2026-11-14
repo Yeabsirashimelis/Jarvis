@@ -47,7 +47,10 @@ pub struct Speaker {
 impl Speaker {
     pub fn start(config: PiperConfig) -> anyhow::Result<Self> {
         if !config.binary.exists() {
-            return Err(anyhow!("Piper not found at {} (run scripts/setup-piper.ps1)", config.binary.display()));
+            return Err(anyhow!(
+                "Piper not found at {} (run scripts/setup-piper.ps1)",
+                config.binary.display()
+            ));
         }
         if !config.voice.exists() {
             return Err(anyhow!("voice not found at {}", config.voice.display()));
@@ -56,8 +59,9 @@ impl Speaker {
 
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::channel();
-        std::thread::Builder::new().name("speaker".into()).spawn(move || {
-            match Worker::new(config, sample_rate) {
+        std::thread::Builder::new()
+            .name("speaker".into())
+            .spawn(move || match Worker::new(config, sample_rate) {
                 Ok(mut worker) => {
                     let _ = ready_tx.send(Ok(()));
                     worker.run(rx);
@@ -65,8 +69,7 @@ impl Speaker {
                 Err(err) => {
                     let _ = ready_tx.send(Err(err));
                 }
-            }
-        })?;
+            })?;
         ready_rx.recv().context("speaker thread exited")??;
         Ok(Self { tx })
     }
@@ -100,7 +103,8 @@ struct Worker {
 
 impl Worker {
     fn new(config: PiperConfig, sample_rate: u32) -> anyhow::Result<Self> {
-        let device = rodio::DeviceSinkBuilder::open_default_sink().context("opening audio output")?;
+        let device =
+            rodio::DeviceSinkBuilder::open_default_sink().context("opening audio output")?;
         let player = Arc::new(Player::connect_new(device.mixer()));
         let mut worker = Self {
             config,
@@ -177,31 +181,33 @@ impl Worker {
         let rate = NonZero::new(self.sample_rate).unwrap();
         let mono = NonZero::new(1u16).unwrap();
 
-        std::thread::Builder::new().name("piper-reader".into()).spawn(move || {
-            let mut buf = vec![0u8; READ_CHUNK_SAMPLES * 2];
-            let mut carry: Option<u8> = None;
-            loop {
-                let n = match stdout.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => n,
-                };
-                if generation.load(Ordering::SeqCst) != mine {
-                    break;
-                }
+        std::thread::Builder::new()
+            .name("piper-reader".into())
+            .spawn(move || {
+                let mut buf = vec![0u8; READ_CHUNK_SAMPLES * 2];
+                let mut carry: Option<u8> = None;
+                loop {
+                    let n = match stdout.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => n,
+                    };
+                    if generation.load(Ordering::SeqCst) != mine {
+                        break;
+                    }
 
-                // Reads can split a 16-bit sample; carry the odd byte over.
-                let mut bytes: Vec<u8> = carry.take().into_iter().collect();
-                bytes.extend_from_slice(&buf[..n]);
-                if bytes.len() % 2 == 1 {
-                    carry = bytes.pop();
+                    // Reads can split a 16-bit sample; carry the odd byte over.
+                    let mut bytes: Vec<u8> = carry.take().into_iter().collect();
+                    bytes.extend_from_slice(&buf[..n]);
+                    if bytes.len() % 2 == 1 {
+                        carry = bytes.pop();
+                    }
+                    let samples: Vec<f32> = bytes
+                        .chunks_exact(2)
+                        .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / i16::MAX as f32)
+                        .collect();
+                    player.append(SamplesBuffer::new(mono, rate, samples));
                 }
-                let samples: Vec<f32> = bytes
-                    .chunks_exact(2)
-                    .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / i16::MAX as f32)
-                    .collect();
-                player.append(SamplesBuffer::new(mono, rate, samples));
-            }
-        })?;
+            })?;
 
         self.piper = Some((child, stdin));
         Ok(())
@@ -229,7 +235,11 @@ fn chime(rate: u32) -> SamplesBuffer {
             samples.push((t * freq * std::f32::consts::TAU).sin() * 0.18 * edge);
         }
     }
-    SamplesBuffer::new(NonZero::new(1u16).unwrap(), NonZero::new(rate).unwrap(), samples)
+    SamplesBuffer::new(
+        NonZero::new(1u16).unwrap(),
+        NonZero::new(rate).unwrap(),
+        samples,
+    )
 }
 
 fn voice_sample_rate(voice: &Path) -> anyhow::Result<u32> {

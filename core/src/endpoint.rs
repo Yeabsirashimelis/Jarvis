@@ -49,7 +49,13 @@ pub struct Endpointer {
 
 impl Endpointer {
     pub fn new(config: EndpointConfig) -> Self {
-        Self { config, elapsed_ms: 0, speech_ms: 0, silence_ms: 0, heard_speech: false }
+        Self {
+            config,
+            elapsed_ms: 0,
+            speech_ms: 0,
+            silence_ms: 0,
+            heard_speech: false,
+        }
     }
 
     pub fn push(&mut self, probability: f32) -> Decision {
@@ -73,7 +79,9 @@ impl Endpointer {
             return Decision::End { had_speech: false };
         }
         if self.elapsed_ms >= c.max_ms {
-            return Decision::End { had_speech: self.heard_speech };
+            return Decision::End {
+                had_speech: self.heard_speech,
+            };
         }
         Decision::Continue
     }
@@ -98,7 +106,10 @@ mod tests {
         let mut e = Endpointer::new(EndpointConfig::default());
         assert_eq!(run(&mut e, 0.0, 500), None);
         assert_eq!(run(&mut e, 0.9, 1_000), None);
-        assert_eq!(run(&mut e, 0.0, 800), Some(Decision::End { had_speech: true }));
+        assert_eq!(
+            run(&mut e, 0.0, 800),
+            Some(Decision::End { had_speech: true })
+        );
     }
 
     #[test]
@@ -107,14 +118,20 @@ mod tests {
         assert_eq!(run(&mut e, 0.9, 600), None);
         assert_eq!(run(&mut e, 0.0, 400), None);
         assert_eq!(run(&mut e, 0.9, 600), None);
-        assert_eq!(run(&mut e, 0.0, 800), Some(Decision::End { had_speech: true }));
+        assert_eq!(
+            run(&mut e, 0.0, 800),
+            Some(Decision::End { had_speech: true })
+        );
     }
 
     #[test]
     fn a_click_is_not_speech() {
         let mut e = Endpointer::new(EndpointConfig::default());
         assert_eq!(run(&mut e, 0.9, 64), None);
-        assert_eq!(run(&mut e, 0.0, 6_000), Some(Decision::End { had_speech: false }));
+        assert_eq!(
+            run(&mut e, 0.0, 6_000),
+            Some(Decision::End { had_speech: false })
+        );
     }
 
     #[test]
@@ -122,12 +139,18 @@ mod tests {
         let mut e = Endpointer::new(EndpointConfig::default());
         assert_eq!(run(&mut e, 0.9, 500), None);
         assert_eq!(run(&mut e, 0.4, 2_000), None);
-        assert_eq!(run(&mut e, 0.0, 800), Some(Decision::End { had_speech: true }));
+        assert_eq!(
+            run(&mut e, 0.0, 800),
+            Some(Decision::End { had_speech: true })
+        );
     }
 
     #[test]
     fn caps_long_utterances() {
         let mut e = Endpointer::new(EndpointConfig::default());
-        assert_eq!(run(&mut e, 0.9, 25_000), Some(Decision::End { had_speech: true }));
+        assert_eq!(
+            run(&mut e, 0.9, 25_000),
+            Some(Decision::End { had_speech: true })
+        );
     }
 }

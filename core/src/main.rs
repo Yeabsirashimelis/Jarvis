@@ -42,5 +42,7 @@ async fn main() -> anyhow::Result<()> {
     let _raw = keyboard::RawMode::enable()?;
     let keys = keyboard::spawn();
 
-    app::App::new(listener.commands, speaker, link).run(keys, events_rx).await
+    app::App::new(listener.commands, speaker, link)
+        .run(keys, events_rx)
+        .await
 }

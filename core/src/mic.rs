@@ -47,8 +47,13 @@ fn build_stream(tx: mpsc::Sender<Vec<f32>>) -> anyhow::Result<(cpal::Stream, Str
     let device = cpal::default_host()
         .default_input_device()
         .ok_or_else(|| anyhow!("no microphone found"))?;
-    let name = device.description().map(|d| d.name().to_string()).unwrap_or_else(|_| "unknown".into());
-    let supported = device.default_input_config().context("reading microphone config")?;
+    let name = device
+        .description()
+        .map(|d| d.name().to_string())
+        .unwrap_or_else(|_| "unknown".into());
+    let supported = device
+        .default_input_config()
+        .context("reading microphone config")?;
     let rate = supported.sample_rate();
     let config = supported.config();
 
@@ -63,7 +68,11 @@ fn build_stream(tx: mpsc::Sender<Vec<f32>>) -> anyhow::Result<(cpal::Stream, Str
     Ok((stream, name, rate))
 }
 
-fn build<T>(device: &cpal::Device, config: cpal::StreamConfig, tx: mpsc::Sender<Vec<f32>>) -> anyhow::Result<cpal::Stream>
+fn build<T>(
+    device: &cpal::Device,
+    config: cpal::StreamConfig,
+    tx: mpsc::Sender<Vec<f32>>,
+) -> anyhow::Result<cpal::Stream>
 where
     T: SizedSample,
     f32: FromSample<T>,
