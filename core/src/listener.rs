@@ -8,6 +8,7 @@ use anyhow::Context;
 use tokio::sync::mpsc as tokio_mpsc;
 
 use crate::endpoint::{Decision, EndpointConfig, Endpointer};
+use crate::level::{Level, rms};
 use crate::paths;
 use crate::resample::to_pcm16;
 use crate::vad::{self, Vad};
@@ -49,6 +50,8 @@ pub enum Event {
 
 pub struct Listener {
     pub commands: mpsc::Sender<Command>,
+    /// Loudness of the latest microphone block.
+    pub mic_level: Level,
     pub wake_word_enabled: bool,
 }
 
@@ -57,6 +60,8 @@ pub fn spawn(
     events: tokio_mpsc::UnboundedSender<Event>,
 ) -> anyhow::Result<Listener> {
     let (cmd_tx, cmd_rx) = mpsc::channel();
+    let mic_level = Level::default();
+    let worker_level = mic_level.clone();
     let (ready_tx, ready_rx) = mpsc::channel();
 
     std::thread::Builder::new()
@@ -79,7 +84,7 @@ pub fn spawn(
             match setup() {
                 Ok((vad, wake)) => {
                     let _ = ready_tx.send(Ok(wake.is_some()));
-                    Worker::new(vad, wake, events).run(audio, cmd_rx);
+                    Worker::new(vad, wake, events, worker_level).run(audio, cmd_rx);
                 }
                 Err(err) => {
                     let _ = ready_tx.send(Err(err));
@@ -90,6 +95,7 @@ pub fn spawn(
     let wake_word_enabled = ready_rx.recv().context("listener thread exited")??;
     Ok(Listener {
         commands: cmd_tx,
+        mic_level,
         wake_word_enabled,
     })
 }
@@ -106,16 +112,23 @@ struct Worker {
     capture: Option<Capture>,
     /// Audio not yet consumed by the VAD, which needs whole 512-sample frames.
     vad_pending: Vec<f32>,
+    level: Level,
 }
 
 impl Worker {
-    fn new(vad: Vad, wake: Option<WakeWord>, events: tokio_mpsc::UnboundedSender<Event>) -> Self {
+    fn new(
+        vad: Vad,
+        wake: Option<WakeWord>,
+        events: tokio_mpsc::UnboundedSender<Event>,
+        level: Level,
+    ) -> Self {
         Self {
             vad,
             wake,
             events,
             capture: None,
             vad_pending: Vec::new(),
+            level,
         }
     }
 
@@ -136,6 +149,7 @@ impl Worker {
     }
 
     fn process(&mut self, block: &[f32]) -> anyhow::Result<()> {
+        self.level.set(rms(block));
         if let Some(wake) = &mut self.wake {
             let samples: Vec<i16> = block
                 .iter()

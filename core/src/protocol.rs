@@ -21,6 +21,11 @@ pub enum CoreMessage {
         turn: u64,
     },
     Interrupt,
+    /// Current loudness of the user's microphone and of Jarvis's voice (0 to 1).
+    Level {
+        mic: f32,
+        voice: f32,
+    },
 }
 
 #[derive(Debug, Deserialize, PartialEq)]

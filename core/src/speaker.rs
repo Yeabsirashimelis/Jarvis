@@ -13,6 +13,7 @@ use anyhow::{Context, anyhow};
 use rodio::Player;
 use rodio::buffer::SamplesBuffer;
 
+use crate::level::{Level, LevelMeter};
 use crate::paths;
 use crate::voices::Voice;
 
@@ -55,6 +56,7 @@ enum Request {
 pub struct Speaker {
     tx: mpsc::Sender<Request>,
     player: Arc<Player>,
+    level: Level,
 }
 
 impl Speaker {
@@ -74,15 +76,15 @@ impl Speaker {
             .name("speaker".into())
             .spawn(move || match Worker::new(binary, spec) {
                 Ok(mut worker) => {
-                    let _ = ready_tx.send(Ok(worker.player.clone()));
+                    let _ = ready_tx.send(Ok((worker.player.clone(), worker.level.clone())));
                     worker.run(rx);
                 }
                 Err(err) => {
                     let _ = ready_tx.send(Err(err));
                 }
             })?;
-        let player = ready_rx.recv().context("speaker thread exited")??;
-        Ok(Self { tx, player })
+        let (player, level) = ready_rx.recv().context("speaker thread exited")??;
+        Ok(Self { tx, player, level })
     }
 
     pub fn say(&self, text: &str) {
@@ -109,6 +111,15 @@ impl Speaker {
         self.player.empty()
     }
 
+    /// Loudness of what is playing right now, 0 when silent.
+    pub fn level(&self) -> f32 {
+        if self.player.empty() {
+            0.0
+        } else {
+            self.level.get()
+        }
+    }
+
     /// Short acknowledgement tone played when the wake word is heard.
     pub fn chime(&self) {
         let _ = self.tx.send(Request::Chime);
@@ -121,6 +132,7 @@ struct Worker {
     // Keeps the output device open.
     _device: rodio::MixerDeviceSink,
     player: Arc<Player>,
+    level: Level,
     /// Bumped on stop so audio from a killed Piper process is discarded.
     generation: Arc<AtomicU64>,
     piper: Option<(Child, BufWriter<ChildStdin>)>,
@@ -136,6 +148,7 @@ impl Worker {
             voice,
             _device: device,
             player,
+            level: Level::default(),
             generation: Arc::new(AtomicU64::new(0)),
             piper: None,
         };
@@ -210,6 +223,7 @@ impl Worker {
         let stdin = BufWriter::new(child.stdin.take().unwrap());
         let mut stdout = child.stdout.take().unwrap();
         let player = self.player.clone();
+        let level = self.level.clone();
         let generation = self.generation.clone();
         let mine = generation.load(Ordering::SeqCst);
         let rate = NonZero::new(self.voice.sample_rate).unwrap();
@@ -239,7 +253,10 @@ impl Worker {
                         .chunks_exact(2)
                         .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / i16::MAX as f32)
                         .collect();
-                    player.append(SamplesBuffer::new(mono, rate, samples));
+                    player.append(LevelMeter::new(
+                        SamplesBuffer::new(mono, rate, samples),
+                        level.clone(),
+                    ));
                 }
             })?;
 

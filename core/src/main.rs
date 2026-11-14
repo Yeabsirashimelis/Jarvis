@@ -2,6 +2,7 @@ mod app;
 mod brain;
 mod endpoint;
 mod keyboard;
+mod level;
 mod listener;
 mod mic;
 mod paths;
@@ -53,7 +54,7 @@ async fn main() -> anyhow::Result<()> {
     let _raw = keyboard::RawMode::enable()?;
     let keys = keyboard::spawn();
 
-    app::App::new(listener.commands, speaker, voice, link)
+    app::App::new(listener.commands, speaker, voice, link, listener.mic_level)
         .run(keys, events_rx)
         .await
 }

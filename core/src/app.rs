@@ -7,6 +7,7 @@ use tokio::sync::mpsc;
 
 use crate::brain::{BrainLink, Incoming, Outgoing};
 use crate::keyboard::Key;
+use crate::level::Level;
 use crate::listener::{self, Trigger};
 use crate::protocol::{BrainMessage, CoreMessage};
 use crate::speaker::Speaker;
@@ -42,6 +43,9 @@ pub struct App {
     /// Whether Jarvis said anything this turn (music starts in silence).
     spoke: bool,
     follow_up: Option<PendingFollowUp>,
+    mic_level: Level,
+    /// Whether the last level update sent was non-zero, so one zero follows it.
+    levels_active: bool,
 }
 
 impl App {
@@ -50,8 +54,11 @@ impl App {
         speaker: Option<Speaker>,
         voice: usize,
         link: BrainLink,
+        mic_level: Level,
     ) -> Self {
         Self {
+            mic_level,
+            levels_active: false,
             voice,
             listener,
             speaker,
@@ -70,10 +77,14 @@ impl App {
         mut keys: mpsc::UnboundedReceiver<Key>,
         mut events: mpsc::UnboundedReceiver<listener::Event>,
     ) -> anyhow::Result<()> {
-        let mut tick = tokio::time::interval(Duration::from_millis(100));
+        // About 14 updates a second: smooth enough for the Command Center core.
+        let mut tick = tokio::time::interval(Duration::from_millis(70));
         loop {
             tokio::select! {
-                _ = tick.tick() => self.check_follow_up(),
+                _ = tick.tick() => {
+                    self.check_follow_up();
+                    self.send_levels();
+                }
                 Some(key) = keys.recv() => match key {
                     Key::Talk => self.on_talk_key(),
                     Key::NextVoice => self.next_voice(),
@@ -216,6 +227,25 @@ impl App {
             // Anything else belongs to a turn that was superseded.
             _ => {}
         }
+    }
+
+    /// Streams loudness to the brain while the user is being listened to or
+    /// Jarvis is speaking, so the Command Center can react to both voices.
+    fn send_levels(&mut self) {
+        if !self.connected {
+            return;
+        }
+        let mic = if self.capturing {
+            self.mic_level.get()
+        } else {
+            0.0
+        };
+        let voice = self.speaker.as_ref().map_or(0.0, |s| s.level());
+        let active = mic > 0.0005 || voice > 0.0005;
+        if active || self.levels_active {
+            self.send(CoreMessage::Level { mic, voice });
+        }
+        self.levels_active = active;
     }
 
     /// Opens the follow-up window once Jarvis has been quiet for a moment.
