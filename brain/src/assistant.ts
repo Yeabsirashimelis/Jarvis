@@ -1,12 +1,15 @@
 import { SentenceChunker } from "./chunker.ts";
 import type { Config } from "./config.ts";
-import type { ChatMessage, GroqClient } from "./groq.ts";
+import type { ChatMessage, GroqClient, ToolCall } from "./groq.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
+import type { ToolRegistry } from "./tools/registry.ts";
 import { durationSeconds } from "./wav.ts";
 
 const MIN_UTTERANCE_SECONDS = 0.3;
 const MAX_HISTORY_MESSAGES = 20;
+/** Model calls per request; stops a confused model from looping forever. */
+const MAX_TOOL_STEPS = 6;
 
 // Whisper tends to invent these on silence or background noise.
 const PHANTOM_TRANSCRIPTS = new Set(["", "you", "thank you.", "thanks for watching!", "bye.", "."]);
@@ -17,11 +20,13 @@ export class Assistant {
   private inFlight: AbortController | null = null;
   private config: Config;
   private groq: GroqClient;
+  private tools: ToolRegistry;
   private send: (message: BrainMessage) => void;
 
-  constructor(config: Config, groq: GroqClient, send: (message: BrainMessage) => void) {
+  constructor(config: Config, groq: GroqClient, tools: ToolRegistry, send: (message: BrainMessage) => void) {
     this.config = config;
     this.groq = groq;
+    this.tools = tools;
     this.send = send;
   }
 
@@ -76,12 +81,16 @@ export class Assistant {
     this.send({ type: "reply_end", turn });
   }
 
+  /**
+   * Agent loop: stream a reply, run any tools the model asks for, feed the
+   * results back, and repeat until the model answers without tools.
+   */
   private async respond(turn: number, signal: AbortSignal, started: number): Promise<string> {
     const messages: ChatMessage[] = [
       { role: "system", content: systemPrompt(this.config.userTitle) },
       ...this.history,
     ];
-    const chunker = new SentenceChunker();
+    const tools = this.tools.definitions();
     let reply = "";
     let first = true;
 
@@ -94,13 +103,37 @@ export class Assistant {
     };
 
     try {
-      for await (const event of this.groq.streamChat(this.config.chatModel, messages, { signal })) {
-        if (event.type !== "text") continue;
-        reply += event.text;
-        chunker.push(event.text).forEach(speak);
+      for (let step = 0; step < MAX_TOOL_STEPS; step++) {
+        const chunker = new SentenceChunker();
+        const calls: ToolCall[] = [];
+        let text = "";
+
+        for await (const event of this.groq.streamChat(this.config.chatModel, messages, { tools, signal })) {
+          if (event.type === "tool_call") {
+            calls.push(event.call);
+            continue;
+          }
+          text += event.text;
+          chunker.push(event.text).forEach(speak);
+        }
+        // Say anything that came before the tool calls ("Opening it now.") right away.
+        const rest = chunker.flush();
+        if (rest) speak(rest);
+        reply = joinText(reply, text);
+
+        if (calls.length === 0) break;
+
+        messages.push({
+          role: "assistant",
+          content: text,
+          tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
+        });
+        for (const call of calls) {
+          const result = await this.tools.call(call, { signal });
+          console.log(`[turn ${turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
+          messages.push({ role: "tool", tool_call_id: call.id, content: result });
+        }
       }
-      const rest = chunker.flush();
-      if (rest) speak(rest);
     } catch (err) {
       // Keep whatever was said before an interruption so the context stays honest.
       if (signal.aborted && reply.trim()) {
@@ -118,6 +151,12 @@ export class Assistant {
       this.history = this.history.slice(-MAX_HISTORY_MESSAGES);
     }
   }
+}
+
+function joinText(a: string, b: string): string {
+  const left = a.trim();
+  const right = b.trim();
+  return left && right ? `${left} ${right}` : left || right;
 }
 
 function ms(since: number): string {
