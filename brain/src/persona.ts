@@ -1,4 +1,4 @@
-export function systemPrompt(userTitle: string, now = new Date()): string {
+export function systemPrompt(userTitle: string, memories: string[] = [], now = new Date()): string {
   const time = now.toLocaleString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -19,5 +19,13 @@ Your replies are spoken aloud, so:
 - Write numbers, units and symbols the way they should be said.
 - If you didn't understand, say so briefly and ask.
 
-The current local date and time is ${time}.`;
+The current local date and time is ${time}.${memorySection(memories)}`;
+}
+
+function memorySection(memories: string[]): string {
+  if (memories.length === 0) return "";
+  return `
+
+What you remember that may be relevant (id, kind, date saved, content):
+${memories.join("\n")}`;
 }

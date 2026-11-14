@@ -1,13 +1,10 @@
-import { Assistant } from "./assistant.ts";
 import { loadConfig } from "./config.ts";
-import { GroqClient } from "./groq.ts";
 import { CoreServer } from "./server.ts";
-import { createTools } from "./tools/index.ts";
+import { createAssistant } from "./setup.ts";
 
 const config = loadConfig();
 const server = new CoreServer(config.host, config.port);
-const tools = await createTools(config);
-const assistant = new Assistant(config, new GroqClient(config.groqApiKey), tools, (message) => server.send(message));
+const assistant = await createAssistant(config, (message) => server.send(message));
 
 server.on("connected", () => console.log("core connected"));
 server.on("disconnected", () => {

@@ -1,0 +1,20 @@
+import { join } from "node:path";
+import { Assistant } from "./assistant.ts";
+import type { Config } from "./config.ts";
+import { GroqClient } from "./groq.ts";
+import { LocalEmbedder } from "./memory/embedder.ts";
+import { MemoryService } from "./memory/index.ts";
+import { MemoryStore } from "./memory/store.ts";
+import type { BrainMessage } from "./protocol.ts";
+import { createTools } from "./tools/index.ts";
+
+/** Wires the assistant to its memory and tools; shared by the server and the chat CLI. */
+export async function createAssistant(config: Config, send: (message: BrainMessage) => void): Promise<Assistant> {
+  const embedder = new LocalEmbedder();
+  const memory = new MemoryService(new MemoryStore(join(config.dataDir, "memory.db")), embedder);
+  // Load the embedding model now so the first request does not wait for it.
+  void embedder.embed("warm up").catch((err) => console.error("memory search unavailable:", err));
+
+  const tools = await createTools(config, memory);
+  return new Assistant({ config, groq: new GroqClient(config.groqApiKey), tools, send, memory });
+}

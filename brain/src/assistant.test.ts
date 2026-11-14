@@ -3,8 +3,14 @@ import assert from "node:assert/strict";
 import { Assistant } from "./assistant.ts";
 import type { Config } from "./config.ts";
 import type { ChatEvent, ChatMessage, GroqClient } from "./groq.ts";
+import type { Embedder } from "./memory/embedder.ts";
+import { MemoryService } from "./memory/index.ts";
+import { MemoryStore } from "./memory/store.ts";
 import type { BrainMessage } from "./protocol.ts";
 import { ToolRegistry } from "./tools/registry.ts";
+
+/** Every text gets the same vector, so every memory counts as relevant. */
+const constantEmbedder: Embedder = { embed: async () => new Float32Array([1, 0]) };
 
 const config: Config = {
   groqApiKey: "test",
@@ -13,6 +19,7 @@ const config: Config = {
   host: "127.0.0.1",
   port: 0,
   userTitle: "sir",
+  dataDir: ":memory:",
 };
 
 const oneSecond = Buffer.alloc(32_000);
@@ -36,7 +43,7 @@ function fakeGroq(transcript: string, steps: ChatEvent[][], requests: ChatMessag
 }
 
 function assistantWith(groq: GroqClient, sent: BrainMessage[], tools = new ToolRegistry()) {
-  return new Assistant(config, groq, tools, (m) => sent.push(m));
+  return new Assistant({ config, groq, tools, send: (m) => sent.push(m) });
 }
 
 test("speaks each sentence as it streams, then ends the turn", async () => {
@@ -102,6 +109,52 @@ test("stops looping after too many tool steps", async () => {
 
   assert.equal(requests.length, 6);
   assert.equal(sent.at(-1)?.type, "reply_end");
+});
+
+test("brings relevant memories into the request and archives the exchange", async () => {
+  const memory = new MemoryService(new MemoryStore(":memory:"), constantEmbedder);
+  await memory.remember({ kind: "person", content: "The user's sister's birthday is March 3rd." });
+  await memory.remember({ kind: "preference", key: "music.platform", content: "youtube" });
+  const requests: ChatMessage[][] = [];
+  const sent: BrainMessage[] = [];
+  const assistant = new Assistant({
+    config,
+    groq: fakeGroq("", [text("March third, sir.")], requests),
+    tools: new ToolRegistry(),
+    send: (m) => sent.push(m),
+    memory,
+  });
+
+  await assistant.handleText(1, "When is my sister's birthday?");
+
+  const system = requests[0][0].content;
+  assert.match(system, /sister's birthday is March 3rd/);
+  assert.match(system, /preference music\.platform.*youtube/);
+  assert.deepEqual(
+    memory.store.recentMessages(10).map((m) => `${m.role}: ${m.content}`),
+    ["user: When is my sister's birthday?", "assistant: March third, sir."],
+  );
+});
+
+test("picks the conversation back up after a restart", async () => {
+  const memory = new MemoryService(new MemoryStore(":memory:"), constantEmbedder);
+  memory.store.archive("user", "My name is Yeabsira.");
+  memory.store.archive("assistant", "Noted.");
+  const requests: ChatMessage[][] = [];
+  const assistant = new Assistant({
+    config,
+    groq: fakeGroq("", [text("Yeabsira.")], requests),
+    tools: new ToolRegistry(),
+    send: () => {},
+    memory,
+  });
+
+  await assistant.handleText(1, "What's my name?");
+
+  assert.deepEqual(
+    requests[0].slice(1).map((m) => `${m.role}: ${m.content}`),
+    ["user: My name is Yeabsira.", "assistant: Noted.", "user: What's my name?"],
+  );
 });
 
 test("reports utterances that are too short", async () => {

@@ -1,6 +1,7 @@
 import { SentenceChunker } from "./chunker.ts";
 import type { Config } from "./config.ts";
 import type { ChatMessage, GroqClient, ToolCall } from "./groq.ts";
+import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
 import type { ToolRegistry } from "./tools/registry.ts";
@@ -8,11 +9,21 @@ import { durationSeconds } from "./wav.ts";
 
 const MIN_UTTERANCE_SECONDS = 0.3;
 const MAX_HISTORY_MESSAGES = 20;
+/** Messages from earlier sessions to pick the conversation back up with. */
+const RESTORED_MESSAGES = 10;
 /** Model calls per request; stops a confused model from looping forever. */
 const MAX_TOOL_STEPS = 6;
 
 // Whisper tends to invent these on silence or background noise.
 const PHANTOM_TRANSCRIPTS = new Set(["", "you", "thank you.", "thanks for watching!", "bye.", "."]);
+
+export interface AssistantDeps {
+  config: Config;
+  groq: GroqClient;
+  tools: ToolRegistry;
+  send: (message: BrainMessage) => void;
+  memory?: MemoryService;
+}
 
 /** Runs one conversation: transcript in, spoken sentences out. */
 export class Assistant {
@@ -22,12 +33,17 @@ export class Assistant {
   private groq: GroqClient;
   private tools: ToolRegistry;
   private send: (message: BrainMessage) => void;
+  private memory?: MemoryService;
 
-  constructor(config: Config, groq: GroqClient, tools: ToolRegistry, send: (message: BrainMessage) => void) {
-    this.config = config;
-    this.groq = groq;
-    this.tools = tools;
-    this.send = send;
+  constructor(deps: AssistantDeps) {
+    this.config = deps.config;
+    this.groq = deps.groq;
+    this.tools = deps.tools;
+    this.send = deps.send;
+    this.memory = deps.memory;
+    for (const m of this.memory?.store.recentMessages(RESTORED_MESSAGES) ?? []) {
+      this.history.push({ role: m.role, content: m.content });
+    }
   }
 
   interrupt(): void {
@@ -75,8 +91,10 @@ export class Assistant {
       }
 
       this.history.push({ role: "user", content: text });
-      const reply = await this.respond(turn, signal, started);
+      this.memory?.store.archive("user", text);
+      const reply = await this.respond(turn, text, signal, started);
       this.history.push({ role: "assistant", content: reply });
+      if (reply) this.memory?.store.archive("assistant", reply);
       this.trimHistory();
 
       this.send({ type: "reply_end", turn });
@@ -100,9 +118,9 @@ export class Assistant {
    * Agent loop: stream a reply, run any tools the model asks for, feed the
    * results back, and repeat until the model answers without tools.
    */
-  private async respond(turn: number, signal: AbortSignal, started: number): Promise<string> {
+  private async respond(turn: number, request: string, signal: AbortSignal, started: number): Promise<string> {
     const messages: ChatMessage[] = [
-      { role: "system", content: systemPrompt(this.config.userTitle) },
+      { role: "system", content: systemPrompt(this.config.userTitle, await this.relevantMemories(request)) },
       ...this.history,
     ];
     const tools = this.tools.definitions();
@@ -159,6 +177,15 @@ export class Assistant {
 
     console.log(`[turn ${turn}] reply: ${reply.trim()}`);
     return reply.trim();
+  }
+
+  /** Every preference, plus the memories closest in meaning to the request. */
+  private async relevantMemories(request: string): Promise<string[]> {
+    if (!this.memory) return [];
+    const picked = new Map<number, string>();
+    for (const m of this.memory.preferences()) picked.set(m.id, describe(m));
+    for (const m of await this.memory.search(request, 6)) picked.set(m.id, describe(m));
+    return [...picked.values()];
   }
 
   private trimHistory(): void {

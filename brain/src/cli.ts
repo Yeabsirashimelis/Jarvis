@@ -2,14 +2,11 @@
 // voice pipeline, without the core: handy for trying tools quickly.
 
 import * as readline from "node:readline";
-import { Assistant } from "./assistant.ts";
 import { loadConfig } from "./config.ts";
-import { GroqClient } from "./groq.ts";
-import { createTools } from "./tools/index.ts";
+import { createAssistant } from "./setup.ts";
 
 const config = loadConfig();
-const tools = await createTools(config);
-const assistant = new Assistant(config, new GroqClient(config.groqApiKey), tools, (message) => {
+const assistant = await createAssistant(config, (message) => {
   if (message.type === "speak") console.log(`jarvis: ${message.text}`);
   if (message.type === "error") console.log(`error: ${message.message}`);
 });
