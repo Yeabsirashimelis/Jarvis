@@ -12,6 +12,7 @@ import { memoryTools } from "./memory.ts";
 import { musicTools } from "./music.ts";
 import { ToolRegistry } from "./registry.ts";
 import { researchTools } from "./research.ts";
+import { shellTools } from "./shell.ts";
 import { weatherTools } from "./weather.ts";
 import { webTools } from "./web.ts";
 
@@ -29,5 +30,6 @@ export async function createTools(
     ...researchTools({ ...services, models, memory, reportsDir: config.reportsDir, log }),
     ...documentTools({ groq: services.groq, models, memory, research: log, documentsDir: config.documentsDir }),
     ...fileTools({ places: () => (places ??= findPlaces()) }),
+    ...shellTools(),
   );
 }

@@ -31,6 +31,10 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   installers in Downloads"), list a folder, open a file or show it in
   Explorer. Creating folders, renaming, moving, copying and deleting ask
   first, and deleting always goes to the Recycle Bin.
+- **Anything else on the PC** — "how much space is left?", "what's using my
+  memory?": Jarvis writes a PowerShell command, shows it on the approval
+  card and runs it only after you say yes. Commands run as you, never as
+  administrator, and are stopped after a minute by default.
 - **Remember** — facts, people, plans and preferences you mention are saved
   permanently and recalled by meaning ("that job thing"). Say "forget that"
   to remove something. Passwords, PINs and card numbers are never stored.

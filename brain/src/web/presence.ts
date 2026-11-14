@@ -49,6 +49,8 @@ export function taskLabel(call: ToolCall): string | null {
       const verb = call.name === "move_files" ? "Moving" : call.name === "copy_files" ? "Copying" : "Deleting";
       return `${verb} ${n} item${n === 1 ? "" : "s"}`;
     }
+    case "run_powershell":
+      return `Running: ${s("summary") || "a command"}`;
     case "media_control":
       return `Media: ${s("action").replace("_", " ")}`;
     // Memory bookkeeping isn't worth a task card.
