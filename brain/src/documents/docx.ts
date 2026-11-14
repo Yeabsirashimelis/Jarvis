@@ -120,7 +120,12 @@ export async function markdownToDocx(title: string, markdown: string): Promise<B
     },
     sections: [
       {
-        children: [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(title)] }), ...blocks(marked.lexer(markdown))],
+        // A configured Lexer: marked.lexer() ignores options passed to it, and
+        // `breaks` is needed so single newlines (addresses, signatures) survive.
+        children: [
+          new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(title)] }),
+          ...blocks(new marked.Lexer({ gfm: true, breaks: true }).lex(markdown)),
+        ],
       },
     ],
   });

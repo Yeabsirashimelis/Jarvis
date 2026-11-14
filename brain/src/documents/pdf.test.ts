@@ -16,3 +16,8 @@ test("uses a print-friendly light page", () => {
   assert.match(html, /@page\{size:A4/);
   assert.match(html, /background:#fff/);
 });
+
+test("keeps single line breaks, as in an address block", () => {
+  const html = documentHtml("Letter", "[Your Address]\n[City]");
+  assert.match(html, /\[Your Address\]<br>\s*\[City\]/);
+});

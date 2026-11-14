@@ -19,7 +19,8 @@ const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": 
 
 /** A clean, print-friendly page: dark text on white with gold accents. */
 export function documentHtml(title: string, markdown: string, date = new Date()): string {
-  const body = marked.parse(markdown) as string;
+  // breaks: single newlines are real line breaks (addresses, signatures).
+  const body = marked.parse(markdown, { breaks: true }) as string;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><title>${escape(title)}</title>
 <style>

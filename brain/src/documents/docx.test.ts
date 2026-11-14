@@ -38,3 +38,9 @@ test("decodes HTML entities and escapes XML", async () => {
   const text = [...xml.matchAll(/<w:t[^>]*>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("");
   assert.match(text, /Salary &amp; benefits &lt;reviewed&gt; yearly\./);
 });
+
+test("keeps single line breaks, as in an address block", async () => {
+  const xml = await documentXml("Letter", "[Your Address]\n[City]\n[Your Email]");
+  const firstParagraph = xml.match(/<w:p>(?:(?!<\/w:p>)[\s\S])*\[Your Address\][\s\S]*?<\/w:p>/)?.[0] ?? "";
+  assert.equal((firstParagraph.match(/<w:br\/>/g) ?? []).length, 2);
+});
