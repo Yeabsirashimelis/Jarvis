@@ -30,6 +30,25 @@ export function taskLabel(call: ToolCall): string | null {
       return `Opening ${s("target")}`;
     case "weather":
       return `Checking the weather${s("location") ? ` in ${s("location")}` : ""}`;
+    case "find_files":
+      return `Searching files${s("query") ? `: ${s("query")}` : ""}`;
+    case "list_folder":
+      return `Looking in ${s("folder")}`;
+    case "open_file":
+      return `Opening ${s("path").split(/[\\/]/).pop()}`;
+    case "show_in_folder":
+      return "Showing a file in Explorer";
+    case "create_folder":
+      return `Creating folder ${s("path").split(/[\\/]/).pop()}`;
+    case "rename_file":
+      return `Renaming to ${s("new_name")}`;
+    case "move_files":
+    case "copy_files":
+    case "delete_files": {
+      const n = Array.isArray(args.paths) ? args.paths.length : 0;
+      const verb = call.name === "move_files" ? "Moving" : call.name === "copy_files" ? "Copying" : "Deleting";
+      return `${verb} ${n} item${n === 1 ? "" : "s"}`;
+    }
     case "media_control":
       return `Media: ${s("action").replace("_", " ")}`;
     // Memory bookkeeping isn't worth a task card.

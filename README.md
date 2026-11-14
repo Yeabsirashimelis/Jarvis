@@ -27,6 +27,10 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   first time.
 - **Control media** — play/pause, next, previous, volume.
 - **Weather** — current conditions and the week ahead (Open-Meteo, no key).
+- **Files** — find files by name, type, size or age ("find my CV", "old
+  installers in Downloads"), list a folder, open a file or show it in
+  Explorer. Creating folders, renaming, moving, copying and deleting ask
+  first, and deleting always goes to the Recycle Bin.
 - **Remember** — facts, people, plans and preferences you mention are saved
   permanently and recalled by meaning ("that job thing"). Say "forget that"
   to remove something. Passwords, PINs and card numbers are never stored.
