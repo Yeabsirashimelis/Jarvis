@@ -25,6 +25,8 @@ macro_rules! out {
 const QUIET_BEFORE_FOLLOW_UP: Duration = Duration::from_millis(500);
 /// Give up on a follow-up if the reply never actually plays.
 const MAX_WAIT_FOR_PLAYBACK: Duration = Duration::from_secs(20);
+/// Output louder than this counts as Jarvis actually talking.
+const AUDIBLE_LEVEL: f32 = 0.002;
 
 #[derive(Debug, PartialEq)]
 enum Gate {
@@ -33,10 +35,21 @@ enum Gate {
     GiveUp,
 }
 
+/// What the speaker is doing at one moment.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Output {
+    /// Nothing queued or playing.
+    Quiet,
+    /// Audio is queued but inaudible, e.g. a near-silent lead-in from Piper.
+    Silent,
+    Audible,
+}
+
 /// Decides when to listen for a reply after Jarvis speaks. The window opens
 /// only once her audio has actually played and then stayed quiet: the voice
 /// engine can take a second to start, and listening during that silence
-/// would record her own reply and answer it.
+/// would record her own reply and answer it. Piper sometimes queues a
+/// near-silent chunk first, so only audible output counts as playback.
 struct FollowUpGate {
     created: Instant,
     heard_playback: bool,
@@ -52,9 +65,9 @@ impl FollowUpGate {
         }
     }
 
-    fn poll(&mut self, now: Instant, speaker_quiet: bool) -> Gate {
-        if !speaker_quiet {
-            self.heard_playback = true;
+    fn poll(&mut self, now: Instant, output: Output) -> Gate {
+        if output != Output::Quiet {
+            self.heard_playback |= output == Output::Audible;
             self.quiet_since = None;
             return Gate::Wait;
         }
@@ -302,8 +315,13 @@ impl App {
             self.follow_up = None;
             return;
         }
-        let quiet = self.speaker.as_ref().is_none_or(|s| s.is_quiet());
-        match gate.poll(Instant::now(), quiet) {
+        let output = match &self.speaker {
+            None => Output::Quiet,
+            Some(s) if s.is_quiet() => Output::Quiet,
+            Some(s) if s.level() > AUDIBLE_LEVEL => Output::Audible,
+            Some(_) => Output::Silent,
+        };
+        match gate.poll(Instant::now(), output) {
             Gate::Wait => {}
             Gate::GiveUp => self.follow_up = None,
             Gate::Open => {
@@ -336,7 +354,7 @@ mod tests {
         let mut gate = FollowUpGate::new(t0);
         // The voice engine is still loading: silent for two seconds.
         for ms in (0..2000).step_by(100) {
-            assert_eq!(gate.poll(t0 + MS(ms), true), Gate::Wait);
+            assert_eq!(gate.poll(t0 + MS(ms), Output::Quiet), Gate::Wait);
         }
     }
 
@@ -344,27 +362,44 @@ mod tests {
     fn opens_after_playback_ends_and_stays_quiet() {
         let t0 = Instant::now();
         let mut gate = FollowUpGate::new(t0);
-        assert_eq!(gate.poll(t0 + MS(800), false), Gate::Wait); // speaking
-        assert_eq!(gate.poll(t0 + MS(3000), true), Gate::Wait); // just finished
-        assert_eq!(gate.poll(t0 + MS(3300), true), Gate::Wait);
-        assert_eq!(gate.poll(t0 + MS(3500), true), Gate::Open);
+        assert_eq!(gate.poll(t0 + MS(800), Output::Audible), Gate::Wait); // speaking
+        assert_eq!(gate.poll(t0 + MS(3000), Output::Quiet), Gate::Wait); // just finished
+        assert_eq!(gate.poll(t0 + MS(3300), Output::Quiet), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(3500), Output::Quiet), Gate::Open);
     }
 
     #[test]
     fn a_pause_between_sentences_restarts_the_wait() {
         let t0 = Instant::now();
         let mut gate = FollowUpGate::new(t0);
-        gate.poll(t0, false);
-        assert_eq!(gate.poll(t0 + MS(1000), true), Gate::Wait);
-        assert_eq!(gate.poll(t0 + MS(1300), false), Gate::Wait); // next sentence
-        assert_eq!(gate.poll(t0 + MS(2000), true), Gate::Wait);
-        assert_eq!(gate.poll(t0 + MS(2500), true), Gate::Open);
+        gate.poll(t0, Output::Audible);
+        assert_eq!(gate.poll(t0 + MS(1000), Output::Quiet), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(1300), Output::Audible), Gate::Wait); // next sentence
+        assert_eq!(gate.poll(t0 + MS(2000), Output::Quiet), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(2500), Output::Quiet), Gate::Open);
+    }
+
+    #[test]
+    fn a_silent_lead_in_does_not_count_as_speech() {
+        let t0 = Instant::now();
+        let mut gate = FollowUpGate::new(t0);
+        assert_eq!(gate.poll(t0 + MS(70), Output::Silent), Gate::Wait);
+        // Piper is still synthesising the first sentence.
+        for ms in (140..1000).step_by(70) {
+            assert_eq!(gate.poll(t0 + MS(ms), Output::Quiet), Gate::Wait);
+        }
+        assert_eq!(gate.poll(t0 + MS(1000), Output::Audible), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(4000), Output::Quiet), Gate::Wait);
+        assert_eq!(gate.poll(t0 + MS(4500), Output::Quiet), Gate::Open);
     }
 
     #[test]
     fn gives_up_if_nothing_ever_plays() {
         let t0 = Instant::now();
         let mut gate = FollowUpGate::new(t0);
-        assert_eq!(gate.poll(t0 + MAX_WAIT_FOR_PLAYBACK, true), Gate::GiveUp);
+        assert_eq!(
+            gate.poll(t0 + MAX_WAIT_FOR_PLAYBACK, Output::Quiet),
+            Gate::GiveUp
+        );
     }
 }
