@@ -8,6 +8,8 @@ export interface CoreEvents {
   utterance: [turn: number, pcm: Buffer];
   /** The core listened but nobody spoke. */
   cancelled: [];
+  /** Loudness of the user's microphone and of Jarvis's voice, 0 to 1. */
+  level: [mic: number, voice: number];
   interrupt: [];
   connected: [];
   disconnected: [];
@@ -94,6 +96,9 @@ export class CoreServer extends EventEmitter<CoreEvents> {
         break;
       case "interrupt":
         this.emit("interrupt");
+        break;
+      case "level":
+        this.emit("level", Number(message.mic) || 0, Number(message.voice) || 0);
         break;
     }
   }

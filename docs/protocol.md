@@ -19,6 +19,7 @@ little-endian**. The core resamples and downmixes before sending.
 | `utterance_end` | `turn` | User finished speaking; brain should transcribe and respond. |
 | `utterance_cancel` | `turn` | The core listened (after the wake word, or for a reply after Jarvis spoke) but nobody spoke. No audio follows for this turn. |
 | `interrupt` | — | User cut in. Brain cancels any in-flight response. |
+| `level` | `mic`, `voice` | Loudness (RMS, 0–1) of the microphone while listening and of Jarvis's voice while speaking, about 14 times a second. Used to animate the Command Center. |
 
 ## Brain → Core
 

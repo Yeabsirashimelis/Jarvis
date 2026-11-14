@@ -66,6 +66,16 @@ test("broadcasts changes to every open page", async () => {
   });
 });
 
+test("streams voice levels without adding them to the snapshot", async () => {
+  await withHub(async (hub, connect) => {
+    const page = await connect();
+    hub.level(0.12, 0);
+    await settle();
+    assert.deepEqual(page.messages.at(-1), { type: "level", mic: 0.12, voice: 0 });
+    assert.ok(!("level" in hub.state));
+  });
+});
+
 test("passes typed messages from a page to the assistant", async () => {
   await withHub(async (hub, connect) => {
     const said: string[] = [];

@@ -35,6 +35,7 @@ core.on("disconnected", () => {
 });
 core.on("listening", () => presence.listening());
 core.on("cancelled", () => presence.cancelled());
+core.on("level", (mic, voice) => hub.level(mic, voice));
 core.on("interrupt", () => assistant.interrupt());
 core.on("utterance", (turn, pcm) => void assistant.handleUtterance(turn, pcm));
 

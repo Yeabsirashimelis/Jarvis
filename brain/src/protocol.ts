@@ -5,7 +5,8 @@ export type CoreMessage =
   | { type: "utterance_start"; turn: number }
   | { type: "utterance_end"; turn: number }
   | { type: "utterance_cancel"; turn: number }
-  | { type: "interrupt" };
+  | { type: "interrupt" }
+  | { type: "level"; mic: number; voice: number };
 
 export type BrainMessage =
   | { type: "transcript"; turn: number; text: string }

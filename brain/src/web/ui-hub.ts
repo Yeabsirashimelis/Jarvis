@@ -47,7 +47,8 @@ export type UiMessage =
   | { type: "chat"; line: ChatLine }
   | { type: "task"; task: Task }
   | { type: "feed"; item: FeedItem }
-  | { type: "stats"; stats: SystemStats };
+  | { type: "stats"; stats: SystemStats }
+  | { type: "level"; mic: number; voice: number };
 
 export interface UiEvents {
   say: [text: string];
@@ -113,6 +114,11 @@ export class UiHub extends EventEmitter<UiEvents> {
     const item: FeedItem = { at: new Date().toISOString(), text, kind, link };
     this.snapshot.feed = [item, ...this.snapshot.feed].slice(0, KEEP_FEED);
     this.broadcast({ type: "feed", item });
+  }
+
+  /** Live loudness for the animated core; not kept in the snapshot. */
+  level(mic: number, voice: number): void {
+    this.broadcast({ type: "level", mic, voice });
   }
 
   setStats(stats: SystemStats): void {
