@@ -3,7 +3,7 @@
 A voice assistant split into two processes:
 
 - **core** (Rust) — microphone capture, wake word, end-of-speech detection, speech playback.
-- **brain** (Node.js / TypeScript) — speech-to-text, language model, conversation state.
+- **brain** (Node.js / TypeScript) — speech-to-text, the language model and its tools, long-term memory.
 
 The two talk over a local WebSocket. See [docs/protocol.md](docs/protocol.md).
 
@@ -17,6 +17,22 @@ mic ─► core ──PCM──► brain ──► Groq Whisper ──► Groq L
                                                      │
 speakers ◄── Piper ◄── core ◄──── one sentence at a time
 ```
+
+## What Jarvis can do
+
+- **Open apps** — anything in the Start menu: "open VS Code", "open Spotify".
+- **Open websites** — "open github.com", or a web search for anything else.
+- **Play music** on YouTube, YouTube Music, Spotify, SoundCloud or local
+  files. Name a platform, or Jarvis uses your default and asks for one the
+  first time.
+- **Control media** — play/pause, next, previous, volume.
+- **Weather** — current conditions and the week ahead (Open-Meteo, no key).
+- **Remember** — facts, people, plans and preferences you mention are saved
+  permanently and recalled by meaning ("that job thing"). Say "forget that"
+  to remove something. Passwords, PINs and card numbers are never stored.
+
+When a request is missing something important (which platform, which city)
+Jarvis asks one short question and offers to remember the answer.
 
 ## Requirements
 
@@ -62,7 +78,16 @@ notices when you stop talking and answers. You can also say it in one go:
 immediately. Saying the wake word or pressing Space while Jarvis is talking
 interrupts it. **V** switches voice. **Q** quits.
 
-The first `cargo run` downloads ONNX Runtime into `core/target/ort-cache`.
+The first `cargo run` downloads ONNX Runtime into `core/target/ort-cache`,
+and the brain downloads a small embedding model for memory search into
+`models/hf` the first time it starts.
+
+To type to Jarvis instead of talking (handy for trying tools), run
+`npm run chat` in `brain/`. It uses the same memory and tools.
+
+Memory lives in `data/memory.db`. It never leaves your PC except for the
+few memories relevant to a request, which are sent to the model with it.
+Back it up by copying that file.
 
 ## Voices
 
@@ -93,7 +118,9 @@ your own recording before starting Jarvis.
 | Variable | Where | Default |
 |---|---|---|
 | `GROQ_API_KEY` | brain | required |
-| `JARVIS_CHAT_MODEL` | brain | `openai/gpt-oss-20b` |
+| `JARVIS_CHAT_MODEL` | brain | `openai/gpt-oss-120b` |
+| `JARVIS_FALLBACK_MODELS` | brain | `openai/gpt-oss-20b,qwen/qwen3.8-27b` |
+| `JARVIS_DATA_DIR` | brain | `data/` (memory database) |
 | `JARVIS_STT_MODEL` | brain | `whisper-large-v3-turbo` |
 | `JARVIS_PORT` | brain | `7777` |
 | `JARVIS_USER_TITLE` | brain | `sir` |
