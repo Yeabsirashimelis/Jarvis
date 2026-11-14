@@ -64,6 +64,15 @@ export function retryDelaySeconds(headers: Headers): number {
   return 5;
 }
 
+/**
+ * Spoken replies should start fast, so keep hidden reasoning short and out
+ * of the reply. Each model family takes different options for that.
+ */
+export function reasoningOptions(model: string): Record<string, string | boolean> {
+  if (model.startsWith("openai/gpt-oss")) return { reasoning_effort: "low", include_reasoning: false };
+  return { reasoning_format: "hidden" };
+}
+
 const sleep = (seconds: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, seconds * 1000);
@@ -150,9 +159,7 @@ export class GroqClient {
           stream: true,
           temperature: 0.6,
           max_completion_tokens: 1024,
-          // Spoken replies should start fast; keep the model's hidden reasoning short.
-          reasoning_effort: "low",
-          include_reasoning: false,
+          ...reasoningOptions(model),
         }),
         signal: options.signal,
       }),

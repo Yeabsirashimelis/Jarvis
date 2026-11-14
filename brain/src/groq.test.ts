@@ -81,3 +81,9 @@ test("ignores comments and empty lines", () => {
   assert.deepEqual(parser.push(""), []);
   assert.deepEqual(parser.push(": keep-alive"), []);
 });
+
+test("sends each model family its own reasoning options", async () => {
+  const { reasoningOptions } = await import("./groq.ts");
+  assert.deepEqual(reasoningOptions("openai/gpt-oss-20b"), { reasoning_effort: "low", include_reasoning: false });
+  assert.deepEqual(reasoningOptions("qwen/qwen3.8-27b"), { reasoning_format: "hidden" });
+});
