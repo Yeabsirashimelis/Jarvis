@@ -1,6 +1,7 @@
 //! Main event loop: keyboard, listener and brain messages.
 
 use std::sync::mpsc as std_mpsc;
+use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 
@@ -19,6 +20,14 @@ macro_rules! out {
     }};
 }
 
+/// After a reply, how long the speaker must stay silent before listening again.
+const QUIET_BEFORE_FOLLOW_UP: Duration = Duration::from_millis(500);
+
+/// Waiting for Jarvis to finish speaking so a follow-up can be heard.
+struct PendingFollowUp {
+    quiet_since: Option<Instant>,
+}
+
 pub struct App {
     listener: std_mpsc::Sender<listener::Command>,
     speaker: Option<Speaker>,
@@ -28,6 +37,11 @@ pub struct App {
     turn: u64,
     capturing: bool,
     connected: bool,
+    /// The trigger of the capture in progress.
+    trigger: Trigger,
+    /// Whether Jarvis said anything this turn (music starts in silence).
+    spoke: bool,
+    follow_up: Option<PendingFollowUp>,
 }
 
 impl App {
@@ -45,6 +59,9 @@ impl App {
             turn: 0,
             capturing: false,
             connected: false,
+            trigger: Trigger::Manual,
+            spoke: false,
+            follow_up: None,
         }
     }
 
@@ -53,8 +70,10 @@ impl App {
         mut keys: mpsc::UnboundedReceiver<Key>,
         mut events: mpsc::UnboundedReceiver<listener::Event>,
     ) -> anyhow::Result<()> {
+        let mut tick = tokio::time::interval(Duration::from_millis(100));
         loop {
             tokio::select! {
+                _ = tick.tick() => self.check_follow_up(),
                 Some(key) = keys.recv() => match key {
                     Key::Talk => self.on_talk_key(),
                     Key::NextVoice => self.next_voice(),
@@ -98,12 +117,17 @@ impl App {
                     let _ = self.listener.send(listener::Command::Stop);
                     return;
                 }
-                // Barge-in: talking over Jarvis cuts it off immediately.
-                self.stop_speaking();
-                self.send(CoreMessage::Interrupt);
+                self.follow_up = None;
+                if trigger != Trigger::FollowUp {
+                    // Barge-in: talking over Jarvis cuts it off immediately.
+                    self.stop_speaking();
+                    self.send(CoreMessage::Interrupt);
+                }
                 self.turn += 1;
                 self.send(CoreMessage::UtteranceStart { turn: self.turn });
                 self.capturing = true;
+                self.trigger = trigger;
+                self.spoke = false;
                 match trigger {
                     Trigger::WakeWord => {
                         if let Some(speaker) = &self.speaker {
@@ -112,6 +136,7 @@ impl App {
                         out!("yes? (listening...)");
                     }
                     Trigger::Manual => out!("listening..."),
+                    Trigger::FollowUp => out!("listening for your reply..."),
                 }
             }
             listener::Event::Audio(pcm) => {
@@ -136,7 +161,13 @@ impl App {
                     self.send(CoreMessage::UtteranceEnd { turn: self.turn });
                     out!("thinking...");
                 } else {
-                    out!("(didn't hear anything)");
+                    // Let the brain (and the Command Center) know nobody spoke.
+                    self.send(CoreMessage::UtteranceCancel { turn: self.turn });
+                    if self.trigger == Trigger::FollowUp {
+                        out!("(say \"hey jarvis\" when you need me)");
+                    } else {
+                        out!("(didn't hear anything)");
+                    }
                 }
             }
         }
@@ -165,16 +196,46 @@ impl App {
             BrainMessage::Transcript { turn, text } if turn == self.turn => out!("you: {text}"),
             BrainMessage::NoSpeech { turn } if turn == self.turn => out!("(didn't catch that)"),
             BrainMessage::Speak { turn, text } if turn == self.turn => {
+                self.spoke = true;
                 out!("jarvis: {text}");
                 if let Some(speaker) = &self.speaker {
                     speaker.say(&text);
                 }
             }
             BrainMessage::Stop => self.stop_speaking(),
+            // A spoken reply invites an answer: listen again once it has been said.
+            // Replies that only started music stay silent, so lyrics aren't taken
+            // for a request.
+            BrainMessage::ReplyEnd { turn }
+                if turn == self.turn && self.spoke && self.speaker.is_some() =>
+            {
+                self.follow_up = Some(PendingFollowUp { quiet_since: None });
+            }
             BrainMessage::ReplyEnd { .. } => {}
             BrainMessage::Error { message } => out!("error: {message}"),
             // Anything else belongs to a turn that was superseded.
             _ => {}
+        }
+    }
+
+    /// Opens the follow-up window once Jarvis has been quiet for a moment.
+    fn check_follow_up(&mut self) {
+        let Some(pending) = &mut self.follow_up else {
+            return;
+        };
+        if self.capturing || !self.connected {
+            self.follow_up = None;
+            return;
+        }
+        let quiet = self.speaker.as_ref().is_none_or(|s| s.is_quiet());
+        if !quiet {
+            pending.quiet_since = None;
+            return;
+        }
+        let since = *pending.quiet_since.get_or_insert_with(Instant::now);
+        if since.elapsed() >= QUIET_BEFORE_FOLLOW_UP {
+            self.follow_up = None;
+            let _ = self.listener.send(listener::Command::FollowUp);
         }
     }
 

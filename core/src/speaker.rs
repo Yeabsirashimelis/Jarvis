@@ -54,6 +54,7 @@ enum Request {
 
 pub struct Speaker {
     tx: mpsc::Sender<Request>,
+    player: Arc<Player>,
 }
 
 impl Speaker {
@@ -73,15 +74,15 @@ impl Speaker {
             .name("speaker".into())
             .spawn(move || match Worker::new(binary, spec) {
                 Ok(mut worker) => {
-                    let _ = ready_tx.send(Ok(()));
+                    let _ = ready_tx.send(Ok(worker.player.clone()));
                     worker.run(rx);
                 }
                 Err(err) => {
                     let _ = ready_tx.send(Err(err));
                 }
             })?;
-        ready_rx.recv().context("speaker thread exited")??;
-        Ok(Self { tx })
+        let player = ready_rx.recv().context("speaker thread exited")??;
+        Ok(Self { tx, player })
     }
 
     pub fn say(&self, text: &str) {
@@ -99,6 +100,13 @@ impl Speaker {
         let spec = VoiceSpec::resolve(voice)?;
         let _ = self.tx.send(Request::SetVoice(spec));
         Ok(())
+    }
+
+    /// True when no audio is queued or playing. Piper may still be
+    /// synthesising the next sentence, so callers should see this hold for a
+    /// moment before treating speech as finished.
+    pub fn is_quiet(&self) -> bool {
+        self.player.empty()
     }
 
     /// Short acknowledgement tone played when the wake word is heard.

@@ -21,12 +21,19 @@ pub enum Command {
     Start,
     /// End the current capture early.
     Stop,
+    /// Listen briefly for a reply, giving up quickly if nobody speaks.
+    FollowUp,
 }
+
+/// How long a follow-up window waits for the user to start talking.
+const FOLLOW_UP_TIMEOUT_MS: u32 = 5_000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Trigger {
     WakeWord,
     Manual,
+    /// Listening for an answer right after Jarvis spoke, without the wake word.
+    FollowUp,
 }
 
 pub enum Event {
@@ -117,6 +124,7 @@ impl Worker {
             while let Ok(cmd) = commands.try_recv() {
                 match cmd {
                     Command::Start if self.capture.is_none() => self.start(Trigger::Manual),
+                    Command::FollowUp if self.capture.is_none() => self.start(Trigger::FollowUp),
                     Command::Stop if self.capture.is_some() => self.end(true),
                     _ => {}
                 }
@@ -170,8 +178,12 @@ impl Worker {
     fn start(&mut self, trigger: Trigger) {
         self.vad.reset();
         self.vad_pending.clear();
+        let mut config = EndpointConfig::default();
+        if trigger == Trigger::FollowUp {
+            config.no_speech_timeout_ms = FOLLOW_UP_TIMEOUT_MS;
+        }
         self.capture = Some(Capture {
-            endpointer: Endpointer::new(EndpointConfig::default()),
+            endpointer: Endpointer::new(config),
             peak: 0.0,
         });
         let _ = self.events.send(Event::Started(trigger));

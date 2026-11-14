@@ -7,9 +7,19 @@ pub const PROTOCOL_VERSION: u32 = 1;
 #[derive(Debug, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum CoreMessage {
-    Hello { version: u32 },
-    UtteranceStart { turn: u64 },
-    UtteranceEnd { turn: u64 },
+    Hello {
+        version: u32,
+    },
+    UtteranceStart {
+        turn: u64,
+    },
+    UtteranceEnd {
+        turn: u64,
+    },
+    /// The capture ended without speech; the brain gets no audio for this turn.
+    UtteranceCancel {
+        turn: u64,
+    },
     Interrupt,
 }
 
