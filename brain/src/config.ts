@@ -24,8 +24,8 @@ function required(name: string): string {
 export function loadConfig(): Config {
   return {
     groqApiKey: required("GROQ_API_KEY"),
-    chatModel: process.env.JARVIS_CHAT_MODEL ?? "openai/gpt-oss-20b",
-    fallbackModels: (process.env.JARVIS_FALLBACK_MODELS ?? "openai/gpt-oss-120b,qwen/qwen3.8-27b")
+    chatModel: process.env.JARVIS_CHAT_MODEL ?? "openai/gpt-oss-120b",
+    fallbackModels: (process.env.JARVIS_FALLBACK_MODELS ?? "openai/gpt-oss-20b,qwen/qwen3.8-27b")
       .split(",")
       .map((m) => m.trim())
       .filter(Boolean),
