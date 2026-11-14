@@ -11,7 +11,7 @@ const STATE_LABELS = {
   speaking: "SPEAKING",
 };
 
-const view = { tasks: [], feed: [], coreConnected: false, online: false };
+const view = { state: "idle", tasks: [], feed: [], coreConnected: false, online: false };
 const hologram = new Hologram($("core"));
 
 function time(iso) {
@@ -30,9 +30,16 @@ function el(tag, props = {}, children = []) {
 function setState(state) {
   document.body.classList.remove("state-idle", "state-listening", "state-thinking", "state-speaking");
   document.body.classList.add(`state-${state}`);
-  $("state-label").textContent = STATE_LABELS[state] ?? state.toUpperCase();
+  view.state = state;
+  renderStateLabel();
   hologram.setState(state);
   if (state === "listening") $("caption").textContent = "I'm listening…";
+}
+
+function renderStateLabel() {
+  // While she waits on a decision, "standing by" would undersell it.
+  const waiting = view.state === "idle" && $("approvals").children.length > 0;
+  $("state-label").textContent = waiting ? "AWAITING YOUR APPROVAL" : STATE_LABELS[view.state] ?? view.state.toUpperCase();
 }
 
 function addChat(line) {
@@ -91,6 +98,41 @@ function addFeed(item, prepend = true) {
   if (prepend) list.prepend(row);
   else list.append(row);
   while (list.children.length > 20) list.lastChild.remove();
+}
+
+// --- Approvals ----------------------------------------------------------------
+
+/** How long Jarvis waits for an answer (matches the brain). */
+const APPROVAL_MS = 60_000;
+
+function addApproval(request) {
+  if (document.querySelector(`[data-approval="${request.id}"]`)) return;
+  const answer = (approved) => {
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "approve", id: request.id, approved }));
+  };
+  const remaining = Math.max(0, APPROVAL_MS - (Date.now() - Date.parse(request.createdAt)));
+  const fill = el("span");
+  fill.animate([{ transform: `scaleX(${remaining / APPROVAL_MS})` }, { transform: "scaleX(0)" }], { duration: remaining, fill: "forwards" });
+  const card = el("article", { className: "panel approval" }, [
+    el("h2", { textContent: "APPROVAL NEEDED" }),
+    el("div", { className: "approval-title", textContent: request.title }),
+    ...(request.detail ? [el("div", { className: "approval-detail", textContent: request.detail })] : []),
+    ...(request.command ? [el("pre", { textContent: request.command })] : []),
+    el("div", { className: "countdown" }, [fill]),
+    el("div", { className: "approval-actions" }, [
+      el("button", { type: "button", className: "approve", textContent: "Approve", onclick: () => answer(true) }),
+      el("button", { type: "button", className: "cancel", textContent: "Cancel", onclick: () => answer(false) }),
+      el("span", { className: "hint", textContent: "or say yes / no" }),
+    ]),
+  ]);
+  card.dataset.approval = request.id;
+  $("approvals").append(card);
+  renderStateLabel();
+}
+
+function removeApproval(id) {
+  document.querySelector(`[data-approval="${id}"]`)?.remove();
+  renderStateLabel();
 }
 
 // --- System gauges --------------------------------------------------------------
@@ -173,6 +215,9 @@ function connect() {
         $("chat").replaceChildren();
         $("feed").replaceChildren(el("li", { className: "empty", textContent: "Reports, documents and alerts appear here." }));
         m.chat.forEach(addChat);
+        $("approvals").replaceChildren();
+        m.approvals.forEach(addApproval);
+        renderStateLabel();
         [...m.feed].reverse().forEach((item) => addFeed(item));
         renderTasks();
         renderStats(m.stats);
@@ -197,6 +242,12 @@ function connect() {
         break;
       case "stats":
         renderStats(m.stats);
+        break;
+      case "approval":
+        addApproval(m.request);
+        break;
+      case "approval_done":
+        removeApproval(m.id);
         break;
       case "level":
         // Her voice while she speaks, yours while she listens.

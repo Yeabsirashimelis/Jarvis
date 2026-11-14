@@ -90,6 +90,15 @@ conversation, running and recent tasks, a feed with links to research
 reports and documents, and live CPU, memory and disk use. You can type
 requests there too; Jarvis answers out loud when the core is running.
 
+### Approvals
+
+Anything that changes your PC waits for your say-so. Jarvis tells you what
+she is about to do, and the Command Center shows an approval card with the
+details (and the exact command, if there is one). Answer by saying "yes" or
+"no" (she listens for it without the wake word), by typing it, or with the
+card's buttons. No answer within a minute, a new request, or Stop all count
+as no.
+
 To type to Jarvis instead of talking (handy for trying tools), run
 `npm run chat` in `brain/`. It uses the same memory and tools.
 

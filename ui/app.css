@@ -78,6 +78,8 @@ a:hover { color: var(--gold-soft); }
 @media (max-width: 1100px) {
   .center { order: -1; flex-basis: 100%; }
   .column { max-width: none; }
+  /* A decision waiting on the user goes above everything else. */
+  .left:has(.approval) { order: -2; }
 }
 
 .panel {
@@ -154,6 +156,29 @@ a:hover { color: var(--gold-soft); }
 .chat li { max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 14px; line-height: 1.45; }
 .chat .user { align-self: flex-end; background: rgba(255, 178, 85, 0.14); border-bottom-right-radius: 4px; }
 .chat .jarvis { align-self: flex-start; border: 1px solid var(--line); color: #e2d6c8; border-bottom-left-radius: 4px; }
+
+/* Approvals */
+.approvals { display: flex; flex-direction: column; gap: 16px; }
+.approvals:empty { display: none; }
+.approval {
+  border-color: rgba(255, 107, 61, 0.6); background: rgba(40, 18, 8, 0.85);
+  box-shadow: 0 0 26px rgba(255, 107, 61, 0.16);
+}
+.approval h2 { color: var(--alert-soft); }
+.approval-title { font-size: 15px; font-weight: 600; line-height: 1.4; }
+.approval-detail { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--muted); white-space: pre-line; }
+.approval pre {
+  margin: 10px 0 0; padding: 10px 12px; max-height: 180px; overflow: auto;
+  border: 1px solid rgba(255, 107, 61, 0.3); border-radius: 6px; background: rgba(0, 0, 0, 0.35);
+  font: 12px/1.5 Consolas, "Cascadia Mono", monospace; color: var(--gold-pale); white-space: pre-wrap; word-break: break-word;
+}
+.approval .countdown { position: relative; height: 3px; margin-top: 12px; border-radius: 2px; background: rgba(255, 107, 61, 0.2); overflow: hidden; }
+.approval .countdown span { position: absolute; inset: 0; transform-origin: left; background: var(--alert); }
+.approval-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.approval-actions button { min-height: 40px; padding: 0 18px; border-radius: 999px; font: inherit; font-weight: 600; cursor: pointer; }
+.approval-actions .approve { border: 0; background: var(--gold); color: #1e1006; }
+.approval-actions .cancel { border: 1px solid var(--line-hot); background: transparent; color: var(--gold-soft); }
+.approval-actions .hint { margin-left: auto; font-size: 12px; color: var(--dim); }
 
 /* Talk bar */
 .talk { flex: 0 0 auto; display: flex; justify-content: center; padding: 10px 24px 20px; }
