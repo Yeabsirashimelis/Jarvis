@@ -34,6 +34,45 @@ export class GroqError extends Error {
   }
 }
 
+/** Every model is over its free-tier limit; `waitSeconds` until one frees up. */
+export class RateLimitError extends Error {
+  readonly waitSeconds: number;
+
+  constructor(waitSeconds: number) {
+    super(`Groq rate limit reached; try again in ${waitSeconds}s`);
+    this.waitSeconds = waitSeconds;
+  }
+}
+
+/** Longest we will silently wait for a limit to reset before giving up. */
+const MAX_SILENT_WAIT_SECONDS = 8;
+
+/**
+ * Seconds until a rate limit resets, from `retry-after` ("12") or Groq's
+ * reset headers ("31.34s", "1m2.5s"). Defaults to a few seconds.
+ */
+export function retryDelaySeconds(headers: Headers): number {
+  const retryAfter = Number(headers.get("retry-after"));
+  if (retryAfter > 0) return Math.ceil(retryAfter);
+
+  const reset = headers.get("x-ratelimit-reset-tokens") ?? headers.get("x-ratelimit-reset-requests");
+  const match = reset?.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?$/);
+  if (match && reset) {
+    const [, h = "0", m = "0", s = "0"] = match;
+    return Math.max(1, Math.ceil(Number(h) * 3600 + Number(m) * 60 + Number(s)));
+  }
+  return 5;
+}
+
+const sleep = (seconds: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(resolve, seconds * 1000);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    });
+  });
+
 /**
  * Turns server-sent event lines from a streamed completion into events.
  * Tool call arguments can arrive split across chunks, so calls are only
@@ -91,28 +130,34 @@ export class GroqClient {
     this.apiKey = apiKey;
   }
 
-  /** Streams the assistant's reply: text as it arrives, then any tool calls. */
-  async *streamChat(model: string, messages: ChatMessage[], options: ChatOptions = {}): AsyncGenerator<ChatEvent> {
-    const res = await fetch(`${BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        messages,
-        tools: options.tools?.length ? options.tools : undefined,
-        stream: true,
-        temperature: 0.6,
-        max_completion_tokens: 1024,
-        // Spoken replies should start fast; keep the model's hidden reasoning short.
-        reasoning_effort: "low",
-        include_reasoning: false,
+  /**
+   * Streams the assistant's reply: text as it arrives, then any tool calls.
+   * `models` is tried in order: each has its own free-tier quota, so when one
+   * is rate limited the next takes over. If all are, waits briefly once.
+   */
+  async *streamChat(models: string[], messages: ChatMessage[], options: ChatOptions = {}): AsyncGenerator<ChatEvent> {
+    const res = await this.withFallback(models, options.signal, (model) =>
+      fetch(`${BASE_URL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          messages,
+          tools: options.tools?.length ? options.tools : undefined,
+          stream: true,
+          temperature: 0.6,
+          max_completion_tokens: 1024,
+          // Spoken replies should start fast; keep the model's hidden reasoning short.
+          reasoning_effort: "low",
+          include_reasoning: false,
+        }),
+        signal: options.signal,
       }),
-      signal: options.signal,
-    });
-    if (!res.ok || !res.body) throw new GroqError(res.status, await res.text());
+    );
+    if (!res.body) throw new GroqError(res.status, "empty response");
 
     const parser = new ChatStreamParser();
     const decoder = new TextDecoder();
@@ -137,15 +182,39 @@ export class GroqClient {
     form.append("language", "en");
     form.append("response_format", "json");
 
-    const res = await fetch(`${BASE_URL}/audio/transcriptions`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${this.apiKey}` },
-      body: form,
-      signal,
-    });
-    if (!res.ok) throw new GroqError(res.status, await res.text());
+    const res = await this.withFallback([model], signal, () =>
+      fetch(`${BASE_URL}/audio/transcriptions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${this.apiKey}` },
+        body: form,
+        signal,
+      }),
+    );
 
     const data = (await res.json()) as { text?: string };
     return data.text?.trim() ?? "";
+  }
+
+  private async withFallback(
+    models: string[],
+    signal: AbortSignal | undefined,
+    request: (model: string) => Promise<Response>,
+  ): Promise<Response> {
+    let shortestWait = Infinity;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      for (const model of models) {
+        const res = await request(model);
+        if (res.ok) return res;
+        if (res.status !== 429) throw new GroqError(res.status, await res.text());
+
+        const wait = retryDelaySeconds(res.headers);
+        await res.body?.cancel();
+        console.warn(`[groq] ${model} rate limited, resets in ${wait}s`);
+        shortestWait = Math.min(shortestWait, wait);
+      }
+      if (attempt > 0 || shortestWait > MAX_SILENT_WAIT_SECONDS) break;
+      await sleep(shortestWait, signal);
+    }
+    throw new RateLimitError(shortestWait);
   }
 }

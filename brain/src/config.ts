@@ -3,6 +3,8 @@ import { fileURLToPath } from "node:url";
 export interface Config {
   groqApiKey: string;
   chatModel: string;
+  /** Tried in order when the chat model is rate limited; each has its own quota. */
+  fallbackModels: string[];
   sttModel: string;
   host: string;
   port: number;
@@ -23,6 +25,10 @@ export function loadConfig(): Config {
   return {
     groqApiKey: required("GROQ_API_KEY"),
     chatModel: process.env.JARVIS_CHAT_MODEL ?? "openai/gpt-oss-20b",
+    fallbackModels: (process.env.JARVIS_FALLBACK_MODELS ?? "openai/gpt-oss-120b")
+      .split(",")
+      .map((m) => m.trim())
+      .filter(Boolean),
     sttModel: process.env.JARVIS_STT_MODEL ?? "whisper-large-v3-turbo",
     host: process.env.JARVIS_HOST ?? "127.0.0.1",
     port: Number(process.env.JARVIS_PORT ?? 7777),

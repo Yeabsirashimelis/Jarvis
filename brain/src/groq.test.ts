@@ -1,6 +1,57 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ChatStreamParser } from "./groq.ts";
+import { ChatStreamParser, GroqClient, RateLimitError, retryDelaySeconds } from "./groq.ts";
+
+test("reads how long to wait from rate limit headers", () => {
+  assert.equal(retryDelaySeconds(new Headers({ "retry-after": "12" })), 12);
+  assert.equal(retryDelaySeconds(new Headers({ "x-ratelimit-reset-tokens": "31.342s" })), 32);
+  assert.equal(retryDelaySeconds(new Headers({ "x-ratelimit-reset-tokens": "1m2.5s" })), 63);
+  assert.equal(retryDelaySeconds(new Headers()), 5);
+});
+
+/** Replaces fetch with canned responses per model, recording which were asked. */
+function stubFetch(responses: Record<string, () => Response>): string[] {
+  const asked: string[] = [];
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const model = JSON.parse(String(init.body)).model as string;
+    asked.push(model);
+    return responses[model]();
+  }) as typeof fetch;
+  return asked;
+}
+
+const limited = (seconds: string) => () => new Response("slow down", { status: 429, headers: { "retry-after": seconds } });
+const answer = (text: string) => () =>
+  new Response(`data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`, { status: 200 });
+
+async function collect(models: string[]): Promise<string> {
+  let out = "";
+  for await (const event of new GroqClient("key").streamChat(models, [{ role: "user", content: "hi" }])) {
+    if (event.type === "text") out += event.text;
+  }
+  return out;
+}
+
+test("falls back to the next model when one is rate limited", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    const asked = stubFetch({ small: limited("30"), large: answer("Hello from the large model.") });
+    assert.equal(await collect(["small", "large"]), "Hello from the large model.");
+    assert.deepEqual(asked, ["small", "large"]);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("gives up with the wait time when every model is limited for long", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    stubFetch({ small: limited("40"), large: limited("25") });
+    await assert.rejects(collect(["small", "large"]), (err: unknown) => err instanceof RateLimitError && err.waitSeconds === 25);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
 
 const line = (delta: object) => `data: ${JSON.stringify({ choices: [{ delta }] })}`;
 

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Assistant } from "./assistant.ts";
 import type { Config } from "./config.ts";
-import type { ChatEvent, ChatMessage, GroqClient } from "./groq.ts";
+import { RateLimitError, type ChatEvent, type ChatMessage, type GroqClient } from "./groq.ts";
 import type { Embedder } from "./memory/embedder.ts";
 import { MemoryService } from "./memory/index.ts";
 import { MemoryStore } from "./memory/store.ts";
@@ -15,6 +15,7 @@ const constantEmbedder: Embedder = { embed: async () => new Float32Array([1, 0])
 const config: Config = {
   groqApiKey: "test",
   chatModel: "chat",
+  fallbackModels: [],
   sttModel: "stt",
   host: "127.0.0.1",
   port: 0,
@@ -155,6 +156,23 @@ test("picks the conversation back up after a restart", async () => {
     requests[0].slice(1).map((m) => `${m.role}: ${m.content}`),
     ["user: My name is Yeabsira.", "assistant: Noted.", "user: What's my name?"],
   );
+});
+
+test("says when it is rate limited instead of reporting an error", async () => {
+  const sent: BrainMessage[] = [];
+  const groq = {
+    transcribe: async () => "hello",
+    async *streamChat() {
+      throw new RateLimitError(31);
+    },
+  } as unknown as GroqClient;
+
+  await assistantWith(groq, sent).handleText(7, "hello");
+
+  assert.deepEqual(sent, [
+    { type: "speak", turn: 7, text: "I've reached my usage limit for the moment, sir. Give me about 35 seconds." },
+    { type: "reply_end", turn: 7 },
+  ]);
 });
 
 test("reports utterances that are too short", async () => {

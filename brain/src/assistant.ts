@@ -1,6 +1,6 @@
 import { SentenceChunker } from "./chunker.ts";
 import type { Config } from "./config.ts";
-import type { ChatMessage, GroqClient, ToolCall } from "./groq.ts";
+import { RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from "./groq.ts";
 import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
@@ -100,6 +100,13 @@ export class Assistant {
       this.send({ type: "reply_end", turn });
     } catch (err) {
       if (signal.aborted) return;
+      if (err instanceof RateLimitError) {
+        // Free-tier limits reset within a minute; say so rather than show an error.
+        console.warn(`[turn ${turn}] rate limited for ${err.waitSeconds}s`);
+        this.send({ type: "speak", turn, text: `I've reached my usage limit for the moment, ${this.config.userTitle}. Give me about ${spokenSeconds(err.waitSeconds)}.` });
+        this.send({ type: "reply_end", turn });
+        return;
+      }
       console.error(`[turn ${turn}]`, err);
       this.send({ type: "error", message: err instanceof Error ? err.message : String(err) });
       this.send({ type: "reply_end", turn });
@@ -141,7 +148,8 @@ export class Assistant {
         const calls: ToolCall[] = [];
         let text = "";
 
-        for await (const event of this.groq.streamChat(this.config.chatModel, messages, { tools, signal })) {
+        const models = [this.config.chatModel, ...this.config.fallbackModels];
+        for await (const event of this.groq.streamChat(models, messages, { tools, signal })) {
           if (event.type === "tool_call") {
             calls.push(event.call);
             continue;
@@ -193,6 +201,12 @@ export class Assistant {
       this.history = this.history.slice(-MAX_HISTORY_MESSAGES);
     }
   }
+}
+
+function spokenSeconds(seconds: number): string {
+  if (seconds >= 90) return `${Math.round(seconds / 60)} minutes`;
+  if (seconds >= 45) return "a minute";
+  return `${Math.max(5, Math.ceil(seconds / 5) * 5)} seconds`;
 }
 
 function joinText(a: string, b: string): string {
