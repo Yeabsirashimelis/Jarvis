@@ -8,7 +8,9 @@ import type { ToolRegistry } from "./tools/registry.ts";
 import { durationSeconds } from "./wav.ts";
 
 const MIN_UTTERANCE_SECONDS = 0.3;
-const MAX_HISTORY_MESSAGES = 20;
+// Kept small: every request resends the history, and the free tier allows
+// 8,000 tokens a minute. Older context is still reachable through memory.
+const MAX_HISTORY_MESSAGES = 10;
 /** Messages from earlier sessions to pick the conversation back up with. */
 const RESTORED_MESSAGES = 10;
 /** Model calls per request; stops a confused model from looping forever. */
