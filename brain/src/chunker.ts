@@ -19,7 +19,7 @@ export class SentenceChunker {
       // Need to see the next character to know the sentence really ended.
       const next = this.buffer[i + 1];
       if (next === undefined) break;
-      if (ch !== "\n" && !/\s/.test(next)) continue;
+      if (ch !== "\n" && !/\s/.test(next) && !missingSpace(this.buffer, i)) continue;
       if (ch === ".") {
         // A lowercase word after the dot means it was an abbreviation such as
         // "p.m." or "etc.", not the end of a sentence.
@@ -46,6 +46,16 @@ export class SentenceChunker {
 
   private isAbbreviation(start: number, dot: number): boolean {
     const word = this.buffer.slice(start, dot).split(/\s+/).pop() ?? "";
-    return ABBREVIATIONS.has(word.toLowerCase()) || /^[A-Z]$/.test(word);
+    // Single initials ("J.") and dotted ones ("U.S.", "U.K.").
+    return ABBREVIATIONS.has(word.toLowerCase()) || /^([A-Z]\.)*[A-Z]$/.test(word);
   }
+}
+
+/**
+ * Models sometimes drop the space between sentences ("no rain.Shall I").
+ * A lowercase letter, then the punctuation, then a capital is treated as a
+ * boundary; "Node.js" and "U.S." are left alone.
+ */
+function missingSpace(text: string, i: number): boolean {
+  return /\p{Ll}/u.test(text[i - 1] ?? "") && /\p{Lu}/u.test(text[i + 1] ?? "");
 }

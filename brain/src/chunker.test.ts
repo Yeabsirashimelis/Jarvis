@@ -39,6 +39,14 @@ test("waits for the next word before closing on a dot", () => {
   assert.equal(chunker.flush(), "Shall I");
 });
 
+test("splits sentences the model forgot to space", () => {
+  assert.deepEqual(run(["Today will be dry with no rain.Shall I play", " some music?"]), [
+    "Today will be dry with no rain.",
+    "Shall I play some music?",
+  ]);
+  assert.deepEqual(run(["Use Node.js and the U.S. Army manual."]), ["Use Node.js and the U.S. Army manual."]);
+});
+
 test("treats newlines as boundaries", () => {
   assert.deepEqual(run(["First line\nSecond line"]), ["First line", "Second line"]);
 });
