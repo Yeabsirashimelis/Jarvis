@@ -1,4 +1,5 @@
 import { SentenceChunker } from "./chunker.ts";
+import { isEcho, RecentSpeech } from "./echo.ts";
 import type { Config } from "./config.ts";
 import { RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from "./groq.ts";
 import { describe, type MemoryService } from "./memory/index.ts";
@@ -45,6 +46,8 @@ export class Assistant {
   private onArtifact?: AssistantDeps["onArtifact"];
   /** Estimated time (ms since epoch) when the speech sent so far ends. */
   private speakingUntil = 0;
+  /** What Jarvis said recently, to recognise her own voice coming back. */
+  private recentSpeech = new RecentSpeech();
 
   constructor(deps: AssistantDeps) {
     this.config = deps.config;
@@ -75,6 +78,10 @@ export class Assistant {
 
       const text = await this.groq.transcribe(this.config.sttModel, pcm, signal);
       if (PHANTOM_TRANSCRIPTS.has(text.toLowerCase())) return null;
+      if (isEcho(text, this.recentSpeech.texts())) {
+        console.log(`[turn ${turn}] ignored echo of my own speech: ${text}`);
+        return null;
+      }
 
       this.send({ type: "transcript", turn, text });
       console.log(`[turn ${turn}] heard (${ms(started)}): ${text}`);
@@ -157,6 +164,7 @@ export class Assistant {
       }
       const seconds = sentence.length / SPOKEN_CHARS_PER_SECOND + 0.3;
       this.speakingUntil = Math.max(Date.now(), this.speakingUntil) + seconds * 1000;
+      this.recentSpeech.add(sentence);
       this.send({ type: "speak", turn, text: sentence });
     };
     const untilQuiet = () => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, this.speakingUntil - Date.now())));

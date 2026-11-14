@@ -217,6 +217,27 @@ test("says when it is rate limited instead of reporting an error", async () => {
   ]);
 });
 
+test("ignores its own voice heard back through the microphone", async () => {
+  const sent: BrainMessage[] = [];
+  let transcript = "Hello.";
+  const groq = {
+    transcribe: async () => transcript,
+    async *streamChat() {
+      yield { type: "text", text: "How may I assist you, sir?" };
+    },
+  } as unknown as GroqClient;
+  const assistant = assistantWith(groq, sent);
+
+  await assistant.handleUtterance(1, oneSecond);
+  transcript = "How may I assist you sir?";
+  await assistant.handleUtterance(2, oneSecond);
+
+  assert.deepEqual(sent.filter((m) => "turn" in m && m.turn === 2), [
+    { type: "no_speech", turn: 2 },
+    { type: "reply_end", turn: 2 },
+  ]);
+});
+
 test("reports utterances that are too short", async () => {
   const sent: BrainMessage[] = [];
   await assistantWith(fakeGroq("hi", [text("Hello.")]), sent).handleUtterance(2, Buffer.alloc(100));
