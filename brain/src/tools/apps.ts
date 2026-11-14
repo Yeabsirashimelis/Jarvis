@@ -62,13 +62,16 @@ async function listApps(): Promise<StartApp[]> {
   return (Array.isArray(rows) ? rows : [rows]).map((r) => ({ name: r.Name, appId: r.AppID }));
 }
 
+let cache: { apps: StartApp[]; at: number } | null = null;
+
+/** Apps in the Start menu, re-read every few minutes so new installs show up. */
+export async function installedApps(): Promise<StartApp[]> {
+  if (!cache || Date.now() - cache.at > 10 * 60_000) cache = { apps: await listApps(), at: Date.now() };
+  return cache.apps;
+}
+
 export function appTools(): Tool[] {
-  let cache: { apps: StartApp[]; at: number } | null = null;
-  const apps = async () => {
-    // Re-read occasionally so newly installed apps show up.
-    if (!cache || Date.now() - cache.at > 10 * 60_000) cache = { apps: await listApps(), at: Date.now() };
-    return cache.apps;
-  };
+  const apps = installedApps;
 
   const openApp: Tool = {
     name: "open_app",
