@@ -6,6 +6,8 @@ export interface CoreEvents {
   /** The core started recording the user. */
   listening: [];
   utterance: [turn: number, pcm: Buffer];
+  /** The core listened but nobody spoke. */
+  cancelled: [];
   interrupt: [];
   connected: [];
   disconnected: [];
@@ -82,6 +84,12 @@ export class CoreServer extends EventEmitter<CoreEvents> {
         if (message.turn === this.turn) {
           this.emit("utterance", message.turn, Buffer.concat(this.chunks));
           this.chunks = [];
+        }
+        break;
+      case "utterance_cancel":
+        if (message.turn === this.turn) {
+          this.chunks = [];
+          this.emit("cancelled");
         }
         break;
       case "interrupt":

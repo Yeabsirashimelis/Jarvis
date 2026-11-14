@@ -4,6 +4,7 @@ export type CoreMessage =
   | { type: "hello"; version: number }
   | { type: "utterance_start"; turn: number }
   | { type: "utterance_end"; turn: number }
+  | { type: "utterance_cancel"; turn: number }
   | { type: "interrupt" };
 
 export type BrainMessage =

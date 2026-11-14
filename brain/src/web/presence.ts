@@ -78,6 +78,12 @@ export class Presence {
     this.hub.setState("listening");
   }
 
+  /** The core listened (after the wake word or a reply) but nobody spoke. */
+  cancelled(): void {
+    this.busy = false;
+    this.becomeIdle();
+  }
+
   /** A typed request, or a spoken one once the recording has ended. */
   thinking(userText?: string): void {
     this.cancelIdle();

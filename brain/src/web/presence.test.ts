@@ -63,6 +63,19 @@ test("shows tools as tasks and files as feed links", () => {
   }
 });
 
+test("returns to idle when the core listened but nobody spoke", () => {
+  const hub = new UiHub();
+  const presence = new Presence(hub, { reports: "/files/reports", documents: "/files/documents" });
+  try {
+    presence.listening();
+    assert.equal(hub.state.state, "listening");
+    presence.cancelled();
+    assert.equal(hub.state.state, "idle");
+  } finally {
+    hub.close();
+  }
+});
+
 test("goes back to thinking after an acknowledgement while the request continues", async () => {
   const hub = new UiHub();
   const presence = new Presence(hub, { reports: "/files/reports", documents: "/files/documents" });

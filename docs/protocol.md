@@ -17,6 +17,7 @@ little-endian**. The core resamples and downmixes before sending.
 | `utterance_start` | `turn` | User started speaking. `turn` is a counter owned by the core. |
 | *(binary frame)* | — | PCM audio for the current utterance. |
 | `utterance_end` | `turn` | User finished speaking; brain should transcribe and respond. |
+| `utterance_cancel` | `turn` | The core listened (after the wake word, or for a reply after Jarvis spoke) but nobody spoke. No audio follows for this turn. |
 | `interrupt` | — | User cut in. Brain cancels any in-flight response. |
 
 ## Brain → Core
