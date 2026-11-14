@@ -1,0 +1,232 @@
+// Command Center: mirrors what Jarvis is doing, live, and lets you type to her.
+
+const $ = (id) => document.getElementById(id);
+
+const STATE_LABELS = {
+  idle: "STANDING BY",
+  listening: "LISTENING",
+  thinking: "THINKING",
+  speaking: "SPEAKING",
+};
+
+const view = { tasks: [], feed: [], coreConnected: false, online: false };
+
+function time(iso) {
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag);
+  Object.assign(node, props);
+  for (const child of [].concat(children)) node.append(child);
+  return node;
+}
+
+// --- State and conversation -------------------------------------------------
+
+function setState(state) {
+  document.body.classList.remove("state-idle", "state-listening", "state-thinking", "state-speaking");
+  document.body.classList.add(`state-${state}`);
+  $("state-label").textContent = STATE_LABELS[state] ?? state.toUpperCase();
+  if (state === "listening") $("caption").textContent = "I'm listening…";
+}
+
+function addChat(line) {
+  const list = $("chat");
+  list.append(el("li", { className: line.role, textContent: line.text, title: time(line.at) }));
+  while (list.children.length > 30) list.firstChild.remove();
+  list.scrollTop = list.scrollHeight;
+  $("caption").textContent = line.role === "user" ? `“${line.text}”` : line.text;
+}
+
+// --- Tasks --------------------------------------------------------------------
+
+function upsertTask(task) {
+  const i = view.tasks.findIndex((t) => t.id === task.id);
+  if (i >= 0) view.tasks[i] = task;
+  else view.tasks.push(task);
+  view.tasks = view.tasks.slice(-8);
+  renderTasks();
+}
+
+function renderTasks() {
+  const running = [...view.tasks].reverse().find((t) => t.status === "running");
+  $("working").hidden = !running;
+  if (running) {
+    $("working-label").textContent = running.label;
+    $("working-detail").textContent = running.detail ?? "In progress…";
+  }
+
+  const list = $("tasks");
+  const recent = view.tasks.filter((t) => t !== running).reverse();
+  list.replaceChildren(
+    ...(recent.length
+      ? recent.map((t) =>
+          el("li", {}, [
+            el("span", { className: "label", textContent: t.label, title: t.detail ?? t.label }),
+            el("span", {
+              className: t.status,
+              textContent: t.status === "done" ? "Done" : t.status === "failed" ? "Failed" : time(t.startedAt),
+            }),
+          ]),
+        )
+      : [el("li", { className: "empty", textContent: "Nothing yet. Ask Jarvis to do something." })]),
+  );
+}
+
+// --- Feed ---------------------------------------------------------------------
+
+function addFeed(item, prepend = true) {
+  view.feed = prepend ? [item, ...view.feed].slice(0, 20) : view.feed;
+  const list = $("feed");
+  list.querySelector(".empty")?.remove();
+  const text = item.link
+    ? el("span", {}, [item.text, " · ", el("a", { href: item.link, target: "_blank", rel: "noopener", textContent: "Open" })])
+    : el("span", { textContent: item.text });
+  const row = el("li", { className: item.kind }, [text, el("time", { textContent: time(item.at) })]);
+  if (prepend) list.prepend(row);
+  else list.append(row);
+  while (list.children.length > 20) list.lastChild.remove();
+}
+
+// --- System gauges --------------------------------------------------------------
+
+const CIRCUMFERENCE = 2 * Math.PI * 14;
+
+function gauge(label, percent, hotAt) {
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  svg.setAttribute("viewBox", "0 0 36 36");
+  svg.setAttribute("aria-hidden", "true");
+  const track = document.createElementNS(svgNs, "circle");
+  const value = document.createElementNS(svgNs, "circle");
+  for (const c of [track, value]) {
+    c.setAttribute("cx", "18");
+    c.setAttribute("cy", "18");
+    c.setAttribute("r", "14");
+  }
+  track.setAttribute("class", "track");
+  value.setAttribute("class", "value");
+  value.setAttribute("stroke-dasharray", `${(percent / 100) * CIRCUMFERENCE} ${CIRCUMFERENCE}`);
+  const text = document.createElementNS(svgNs, "text");
+  text.setAttribute("x", "18");
+  text.setAttribute("y", "21");
+  text.textContent = `${percent}%`;
+  svg.append(track, value, text);
+  return el("div", { className: `gauge${percent >= hotAt ? " hot" : ""}`, title: `${label}: ${percent}%` }, [
+    svg,
+    el("span", { textContent: label }),
+  ]);
+}
+
+function renderStats(stats) {
+  if (!stats) return;
+  $("gauges").replaceChildren(
+    gauge("CPU", stats.cpu, 90),
+    gauge("RAM", stats.ram, 90),
+    ...stats.disks.map((d) => gauge(`Disk ${d.name}`, d.used, 90)),
+  );
+}
+
+// --- Connection -----------------------------------------------------------------
+
+function renderLink() {
+  const pill = $("link-status");
+  pill.classList.remove("online", "partial", "offline");
+  document.body.classList.toggle("offline", !view.online);
+  if (!view.online) {
+    pill.classList.add("offline");
+    $("link-text").textContent = "Brain offline · reconnecting";
+  } else if (!view.coreConnected) {
+    pill.classList.add("partial");
+    $("link-text").textContent = "Online · voice off (core not running)";
+  } else {
+    pill.classList.add("online");
+    $("link-text").textContent = "Online";
+  }
+}
+
+let socket = null;
+let retry = 1000;
+
+function connect() {
+  socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ui`);
+
+  socket.onopen = () => {
+    view.online = true;
+    retry = 1000;
+    renderLink();
+  };
+
+  socket.onmessage = (event) => {
+    const m = JSON.parse(event.data);
+    switch (m.type) {
+      case "snapshot":
+        view.coreConnected = m.coreConnected;
+        view.tasks = m.tasks;
+        view.feed = [];
+        $("chat").replaceChildren();
+        $("feed").replaceChildren(el("li", { className: "empty", textContent: "Reports, documents and alerts appear here." }));
+        m.chat.forEach(addChat);
+        [...m.feed].reverse().forEach((item) => addFeed(item));
+        renderTasks();
+        renderStats(m.stats);
+        setState(m.state);
+        renderLink();
+        break;
+      case "state":
+        setState(m.state);
+        break;
+      case "core":
+        view.coreConnected = m.connected;
+        renderLink();
+        break;
+      case "chat":
+        addChat(m.line);
+        break;
+      case "task":
+        upsertTask(m.task);
+        break;
+      case "feed":
+        addFeed(m.item);
+        break;
+      case "stats":
+        renderStats(m.stats);
+        break;
+    }
+  };
+
+  socket.onclose = () => {
+    view.online = false;
+    renderLink();
+    setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 10000);
+  };
+}
+
+// --- Input ------------------------------------------------------------------------
+
+$("talk-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("talk-input");
+  const text = input.value.trim();
+  if (!text || socket?.readyState !== WebSocket.OPEN) return;
+  socket.send(JSON.stringify({ type: "say", text }));
+  input.value = "";
+});
+
+$("stop").addEventListener("click", () => {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "stop" }));
+});
+
+function tick() {
+  const now = new Date();
+  $("clock").textContent = `${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${now
+    .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
+    .toUpperCase()}`;
+}
+
+tick();
+setInterval(tick, 10_000);
+renderLink();
+connect();
