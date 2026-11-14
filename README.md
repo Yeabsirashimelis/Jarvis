@@ -82,6 +82,14 @@ The first `cargo run` downloads ONNX Runtime into `core/target/ort-cache`,
 and the brain downloads a small embedding model for memory search into
 `models/hf` the first time it starts.
 
+### Command Center
+
+With the brain running, open <http://localhost:7777> in a browser. It shows
+what Jarvis is doing as it happens (listening, thinking, speaking), the
+conversation, running and recent tasks, a feed with links to research
+reports and documents, and live CPU, memory and disk use. You can type
+requests there too; Jarvis answers out loud when the core is running.
+
 To type to Jarvis instead of talking (handy for trying tools), run
 `npm run chat` in `brain/`. It uses the same memory and tools.
 
