@@ -13,6 +13,13 @@ use crate::resample::{Resampler, downmix, to_pcm16};
 
 pub const TARGET_RATE: u32 = 16_000;
 
+pub enum MicEvent {
+    Audio(Vec<u8>),
+    /// Sent from the capture thread once recording stops, after the final
+    /// audio chunk, so the receiver knows the utterance is complete.
+    Stopped,
+}
+
 pub struct Microphone {
     recording: Arc<AtomicBool>,
     pub name: String,
@@ -20,8 +27,8 @@ pub struct Microphone {
 }
 
 impl Microphone {
-    /// Opens the default input device. PCM chunks are sent on `tx`.
-    pub fn open(tx: mpsc::UnboundedSender<Vec<u8>>) -> anyhow::Result<Self> {
+    /// Opens the default input device. Events are sent on `tx`.
+    pub fn open(tx: mpsc::UnboundedSender<MicEvent>) -> anyhow::Result<Self> {
         let recording = Arc::new(AtomicBool::new(false));
         let (ready_tx, ready_rx) = std::sync::mpsc::channel();
 
@@ -54,7 +61,7 @@ impl Microphone {
 
 fn build_stream(
     recording: Arc<AtomicBool>,
-    tx: mpsc::UnboundedSender<Vec<u8>>,
+    tx: mpsc::UnboundedSender<MicEvent>,
 ) -> anyhow::Result<(cpal::Stream, String, u32)> {
     let device = cpal::default_host()
         .default_input_device()
@@ -79,7 +86,7 @@ fn build<T>(
     device: &cpal::Device,
     config: cpal::StreamConfig,
     recording: Arc<AtomicBool>,
-    tx: mpsc::UnboundedSender<Vec<u8>>,
+    tx: mpsc::UnboundedSender<MicEvent>,
 ) -> anyhow::Result<cpal::Stream>
 where
     T: SizedSample,
@@ -97,7 +104,10 @@ where
         move |data: &[T], _| {
             let on = recording.load(Ordering::Relaxed);
             if !on {
-                was_recording = false;
+                if was_recording {
+                    let _ = tx.send(MicEvent::Stopped);
+                    was_recording = false;
+                }
                 return;
             }
             if !was_recording {
@@ -115,7 +125,7 @@ where
 
             let mut pcm = Vec::with_capacity(resampled.len() * 2);
             to_pcm16(&resampled, &mut pcm);
-            let _ = tx.send(pcm);
+            let _ = tx.send(MicEvent::Audio(pcm));
         },
         |err| {
             // WASAPI reports an overrun when capture starts; it is harmless.
