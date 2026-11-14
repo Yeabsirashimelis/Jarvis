@@ -182,7 +182,7 @@ export class Assistant {
           tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
         });
         for (const call of calls) {
-          const result = await this.tools.call(call, { signal, untilQuiet, silenceReply: () => (silenced = true) });
+          const result = await this.tools.call(call, { signal, untilQuiet, silenceReply: () => (silenced = true), say: speak });
           console.log(`[turn ${turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
           messages.push({ role: "tool", tool_call_id: call.id, content: result });
         }

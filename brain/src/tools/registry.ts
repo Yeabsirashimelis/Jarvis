@@ -6,6 +6,8 @@ export interface ToolContext {
   untilQuiet?: () => Promise<void>;
   /** Drops anything else the model says this turn, e.g. once music is playing. */
   silenceReply?: () => void;
+  /** Speaks a sentence right away, e.g. to acknowledge a slow task. */
+  say?: (sentence: string) => void;
 }
 
 export interface Tool {
