@@ -157,7 +157,9 @@ export function slug(text: string): string {
 export async function saveReport(report: Report, folder: string, date = new Date()): Promise<string> {
   await mkdir(folder, { recursive: true });
   const stamp = date.toISOString().slice(0, 16).replace(/[:T]/g, "-");
-  const path = join(folder, `${stamp}-${slug(report.question)}.html`);
-  await writeFile(path, renderHtml(report, date), "utf8");
-  return path;
+  const base = join(folder, `${stamp}-${slug(report.question)}`);
+  await writeFile(`${base}.html`, renderHtml(report, date), "utf8");
+  // The raw report, so documents can build on it after a restart.
+  await writeFile(`${base}.json`, JSON.stringify(report), "utf8");
+  return `${base}.html`;
 }

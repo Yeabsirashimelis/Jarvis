@@ -1,6 +1,7 @@
 import type { GroqClient } from "../groq.ts";
 import type { Embedder } from "../memory/embedder.ts";
 import type { MemoryService } from "../memory/index.ts";
+import type { ResearchLog } from "../research/log.ts";
 import { research, saveReport } from "../research/report.ts";
 import type { Tool } from "./registry.ts";
 import { shellOpen } from "./windows.ts";
@@ -11,6 +12,7 @@ export interface ResearchToolDeps {
   embedder: Embedder;
   memory: MemoryService;
   reportsDir: string;
+  log: ResearchLog;
 }
 
 export function researchTools(deps: ResearchToolDeps): Tool[] {
@@ -36,6 +38,7 @@ export function researchTools(deps: ResearchToolDeps): Tool[] {
       const report = await research(question, { groq: deps.groq, models: deps.models, embedder: deps.embedder, signal: ctx.signal });
       if (!report) return `Couldn't find usable sources for "${question}". Suggest rephrasing or being more specific.`;
 
+      deps.log.add(report);
       const path = await saveReport(report, deps.reportsDir);
       await shellOpen(path);
 
@@ -47,7 +50,7 @@ export function researchTools(deps: ResearchToolDeps): Tool[] {
 
       return (
         `Verdict: ${report.verdict}\n` +
-        `The full report (${report.sources.length} sources) is open on screen. Tell the user the verdict in one or two ` +
+        `The full report (${report.sources.length} sources) is open on screen and the finding is already saved to memory, so don't call remember for it. Tell the user the verdict once, in one or two ` +
         "sentences of your own; don't read the report out."
       );
     },

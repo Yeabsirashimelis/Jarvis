@@ -1,8 +1,10 @@
 import type { Config } from "../config.ts";
 import type { GroqClient } from "../groq.ts";
 import type { Embedder } from "../memory/embedder.ts";
+import { ResearchLog } from "../research/log.ts";
 import type { MemoryService } from "../memory/index.ts";
 import { appTools } from "./apps.ts";
+import { documentTools } from "./documents.ts";
 import { mediaTools } from "./media.ts";
 import { memoryTools } from "./memory.ts";
 import { musicTools } from "./music.ts";
@@ -18,8 +20,10 @@ export async function createTools(
   services: { groq: GroqClient; embedder: Embedder },
 ): Promise<ToolRegistry> {
   const models = [config.chatModel, ...config.fallbackModels];
+  const log = new ResearchLog(config.reportsDir);
   return new ToolRegistry().register(
     ...memoryTools(memory), ...appTools(), ...webTools(), ...mediaTools(), ...musicTools(memory), ...weatherTools(memory),
-    ...researchTools({ ...services, models, memory, reportsDir: config.reportsDir }),
+    ...researchTools({ ...services, models, memory, reportsDir: config.reportsDir, log }),
+    ...documentTools({ groq: services.groq, models, memory, research: log, documentsDir: config.documentsDir }),
   );
 }

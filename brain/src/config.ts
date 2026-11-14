@@ -15,6 +15,8 @@ export interface Config {
   dataDir: string;
   /** Where research reports are saved. */
   reportsDir: string;
+  /** Where documents Jarvis writes are saved. */
+  documentsDir: string;
 }
 
 function required(name: string): string {
@@ -39,5 +41,6 @@ export function loadConfig(): Config {
     userTitle: process.env.JARVIS_USER_TITLE ?? "sir",
     dataDir: process.env.JARVIS_DATA_DIR ?? fileURLToPath(new URL("../../data", import.meta.url)),
     reportsDir: process.env.JARVIS_REPORTS_DIR ?? join(homedir(), "Documents", "Jarvis", "Research"),
+    documentsDir: process.env.JARVIS_DOCUMENTS_DIR ?? join(homedir(), "Documents", "Jarvis", "Documents"),
   };
 }

@@ -22,6 +22,7 @@ const config: Config = {
   userTitle: "sir",
   dataDir: ":memory:",
   reportsDir: ":memory:",
+  documentsDir: ":memory:",
 };
 
 const oneSecond = Buffer.alloc(32_000);
