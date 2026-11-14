@@ -129,6 +129,7 @@ h2{font-size:15px;letter-spacing:.12em;text-transform:uppercase;color:var(--soft
 a{color:var(--gold)}a.cite{text-decoration:none;font-size:.8em;vertical-align:super}
 ol.sources{list-style:none;padding:0}ol.sources li{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px solid var(--line)}
 .n{color:var(--gold);min-width:20px}ol.sources small{color:var(--muted);margin-left:auto;padding-left:12px}
+@media print{:root{--bg:#fff;--panel:#fff;--gold:#8a5200;--soft:#8a5200;--text:#1d1a16;--muted:#6b6157;--line:#ddd}.verdict{background:#fff7ec}}
 </style></head><body><main>
 <div class="tag">JARVIS · RESEARCH</div>
 <h1>${escape(report.question)}</h1>
