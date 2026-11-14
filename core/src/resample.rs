@@ -16,12 +16,6 @@ impl Resampler {
         Self { from: from_rate as u64, to: to_rate as u64, pos: 0, last: 0.0 }
     }
 
-    /// Forgets the previous block, e.g. at the start of a new utterance.
-    pub fn reset(&mut self) {
-        self.pos = 0;
-        self.last = 0.0;
-    }
-
     /// Resamples one block of mono input, carrying state across calls.
     pub fn process(&mut self, input: &[f32], out: &mut Vec<f32>) {
         if input.is_empty() {

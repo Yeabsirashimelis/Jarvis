@@ -2,6 +2,7 @@ mod app;
 mod brain;
 mod endpoint;
 mod keyboard;
+mod listener;
 mod mic;
 mod protocol;
 mod resample;
@@ -15,10 +16,12 @@ use tokio::sync::mpsc;
 async fn main() -> anyhow::Result<()> {
     let url = std::env::var("JARVIS_BRAIN_URL").unwrap_or_else(|_| "ws://127.0.0.1:7777".into());
 
-    let (mic_tx, mic_rx) = mpsc::unbounded_channel();
-    let mic = mic::Microphone::open(mic_tx)?;
+    let (audio_tx, audio_rx) = std::sync::mpsc::channel();
+    let mic = mic::Microphone::open(audio_tx)?;
     println!("microphone: {} ({} Hz)", mic.name, mic.native_rate);
-    println!("brain: {url}");
+
+    let (events_tx, events_rx) = mpsc::unbounded_channel();
+    let listener = listener::spawn(audio_rx, events_tx)?;
 
     let speaker = match speaker::Speaker::start(speaker::PiperConfig::from_env()) {
         Ok(speaker) => Some(speaker),
@@ -28,9 +31,16 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
+    println!("brain: {url}");
+    if listener.wake_word_enabled {
+        println!("say \"hey jarvis\" or press SPACE to talk, Q to quit");
+    } else {
+        println!("press SPACE to talk, Q to quit");
+    }
+
     let link = brain::spawn(url);
     let _raw = keyboard::RawMode::enable()?;
     let keys = keyboard::spawn();
 
-    app::App::new(mic, speaker, link).run(keys, mic_rx).await
+    app::App::new(listener.commands, speaker, link).run(keys, events_rx).await
 }

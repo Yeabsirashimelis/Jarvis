@@ -1,10 +1,12 @@
-//! Main event loop: keyboard, microphone and brain messages.
+//! Main event loop: keyboard, listener and brain messages.
+
+use std::sync::mpsc as std_mpsc;
 
 use tokio::sync::mpsc;
 
 use crate::brain::{BrainLink, Incoming, Outgoing};
 use crate::keyboard::Key;
-use crate::mic::{MicEvent, Microphone};
+use crate::listener::{self, Trigger};
 use crate::protocol::{BrainMessage, CoreMessage};
 use crate::speaker::Speaker;
 
@@ -17,76 +19,80 @@ macro_rules! out {
 }
 
 pub struct App {
-    mic: Microphone,
+    listener: std_mpsc::Sender<listener::Command>,
     speaker: Option<Speaker>,
     link: BrainLink,
     turn: u64,
-    recording: bool,
+    capturing: bool,
     connected: bool,
-    /// Loudest sample seen in the current utterance.
-    peak: i16,
 }
 
 impl App {
-    pub fn new(mic: Microphone, speaker: Option<Speaker>, link: BrainLink) -> Self {
-        Self { mic, speaker, link, turn: 0, recording: false, connected: false, peak: 0 }
+    pub fn new(listener: std_mpsc::Sender<listener::Command>, speaker: Option<Speaker>, link: BrainLink) -> Self {
+        Self { listener, speaker, link, turn: 0, capturing: false, connected: false }
     }
 
     pub async fn run(
         mut self,
         mut keys: mpsc::UnboundedReceiver<Key>,
-        mut mic_rx: mpsc::UnboundedReceiver<MicEvent>,
+        mut events: mpsc::UnboundedReceiver<listener::Event>,
     ) -> anyhow::Result<()> {
-        out!("press SPACE to talk, SPACE again to send, Q to quit");
         loop {
             tokio::select! {
                 Some(key) = keys.recv() => match key {
-                    Key::Talk => self.toggle_talk(),
+                    Key::Talk => self.on_talk_key(),
                     Key::Quit => break,
                 },
-                Some(event) = mic_rx.recv() => self.on_mic(event),
+                Some(event) = events.recv() => self.on_listener(event),
                 Some(event) = self.link.rx.recv() => self.on_brain(event),
             }
         }
-        self.mic.set_recording(false);
         Ok(())
     }
 
-    fn toggle_talk(&mut self) {
-        if self.recording {
-            // The utterance is closed when the mic thread confirms it stopped.
-            self.mic.set_recording(false);
-            self.recording = false;
-            out!("thinking...");
-            return;
-        }
-        if !self.connected {
-            out!("brain is not connected yet");
-            return;
-        }
-
-        // Barge-in: talking over Jarvis cuts it off immediately.
-        self.stop_speaking();
-        self.send(CoreMessage::Interrupt);
-        self.turn += 1;
-        self.send(CoreMessage::UtteranceStart { turn: self.turn });
-        self.mic.set_recording(true);
-        self.recording = true;
-        self.peak = 0;
-        out!("listening...");
+    fn on_talk_key(&mut self) {
+        let cmd = if self.capturing { listener::Command::Stop } else { listener::Command::Start };
+        let _ = self.listener.send(cmd);
     }
 
-    fn on_mic(&mut self, event: MicEvent) {
+    fn on_listener(&mut self, event: listener::Event) {
         match event {
-            MicEvent::Audio(pcm) => {
-                self.peak = self.peak.max(peak(&pcm));
-                let _ = self.link.tx.send(Outgoing::Audio(pcm));
+            listener::Event::Started(trigger) => {
+                if !self.connected {
+                    out!("brain is not connected yet");
+                    let _ = self.listener.send(listener::Command::Stop);
+                    return;
+                }
+                // Barge-in: talking over Jarvis cuts it off immediately.
+                self.stop_speaking();
+                self.send(CoreMessage::Interrupt);
+                self.turn += 1;
+                self.send(CoreMessage::UtteranceStart { turn: self.turn });
+                self.capturing = true;
+                match trigger {
+                    Trigger::WakeWord => out!("yes? (listening...)"),
+                    Trigger::Manual => out!("listening..."),
+                }
             }
-            MicEvent::Stopped => {
-                if self.peak == 0 {
+            listener::Event::Audio(pcm) => {
+                if self.capturing {
+                    let _ = self.link.tx.send(Outgoing::Audio(pcm));
+                }
+            }
+            listener::Event::Ended { had_speech, silent_mic } => {
+                if !self.capturing {
+                    return;
+                }
+                self.capturing = false;
+                if silent_mic {
                     out!("warning: the microphone sent pure silence. It may be muted in hardware (check the mic-mute key).");
                 }
-                self.send(CoreMessage::UtteranceEnd { turn: self.turn });
+                if had_speech {
+                    self.send(CoreMessage::UtteranceEnd { turn: self.turn });
+                    out!("thinking...");
+                } else {
+                    out!("(didn't hear anything)");
+                }
             }
         }
     }
@@ -99,9 +105,9 @@ impl App {
             }
             Incoming::Disconnected => {
                 self.connected = false;
-                if self.recording {
-                    self.mic.set_recording(false);
-                    self.recording = false;
+                if self.capturing {
+                    self.capturing = false;
+                    let _ = self.listener.send(listener::Command::Stop);
                 }
                 out!("brain disconnected, reconnecting...");
             }
@@ -112,7 +118,7 @@ impl App {
     fn on_message(&mut self, msg: BrainMessage) {
         match msg {
             BrainMessage::Transcript { turn, text } if turn == self.turn => out!("you: {text}"),
-            BrainMessage::NoSpeech { turn } if turn == self.turn => out!("(didn't catch that, press SPACE to try again)"),
+            BrainMessage::NoSpeech { turn } if turn == self.turn => out!("(didn't catch that)"),
             BrainMessage::Speak { turn, text } if turn == self.turn => {
                 out!("jarvis: {text}");
                 if let Some(speaker) = &self.speaker {
@@ -135,28 +141,5 @@ impl App {
 
     fn send(&self, msg: CoreMessage) {
         let _ = self.link.tx.send(Outgoing::Control(msg));
-    }
-}
-
-fn peak(pcm: &[u8]) -> i16 {
-    pcm.chunks_exact(2)
-        .map(|b| i16::from_le_bytes([b[0], b[1]]).saturating_abs())
-        .max()
-        .unwrap_or(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::peak;
-
-    #[test]
-    fn peak_of_silence_is_zero() {
-        assert_eq!(peak(&[0, 0, 0, 0]), 0);
-    }
-
-    #[test]
-    fn peak_handles_negative_extremes() {
-        let samples: Vec<u8> = [100i16, i16::MIN, -5].iter().flat_map(|s| s.to_le_bytes()).collect();
-        assert_eq!(peak(&samples), i16::MAX);
     }
 }
