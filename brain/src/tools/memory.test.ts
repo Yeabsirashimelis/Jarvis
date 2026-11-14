@@ -55,3 +55,12 @@ test("stores preferences by key", async () => {
   await call("remember", { kind: "preference", key: "music.platform", content: "youtube" });
   assert.equal(memory.store.preference("music.platform"), "youtube");
 });
+
+test("asks for a bare value when a preference is written as a sentence", async () => {
+  const { call, memory } = setup();
+  const result = await call("remember", { kind: "preference", key: "home.location", content: "The user lives in Addis Ababa." });
+
+  assert.match(result, /^Not saved: for a preference, content must be only the value/);
+  assert.equal(memory.store.preference("home.location"), undefined);
+  assert.equal(await call("remember", { kind: "preference", key: "home.location", content: "Addis Ababa" }), "Saved as #1.");
+});

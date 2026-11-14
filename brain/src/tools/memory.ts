@@ -34,6 +34,12 @@ export function memoryTools(memory: MemoryService): Tool[] {
 
       const replaces = typeof args.replaces === "number" ? args.replaces : undefined;
       const key = typeof args.key === "string" && args.key.trim() ? args.key : undefined;
+
+      // Other tools read preference values directly (a city, a platform), so
+      // they must be the bare value rather than a sentence about it.
+      if (kind === "preference" && key && (/^the user\b/i.test(content) || content.split(/\s+/).length > 5)) {
+        return `Not saved: for a preference, content must be only the value (for example "Addis Ababa" or "youtube"), not a sentence. Call remember again.`;
+      }
       const id = await memory.remember({ kind, content, key, replaces });
       return replaces !== undefined ? `Saved as #${id}, replacing #${replaces}.` : `Saved as #${id}.`;
     },
