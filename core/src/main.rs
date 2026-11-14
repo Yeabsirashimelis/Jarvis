@@ -1,5 +1,6 @@
 mod app;
 mod brain;
+mod endpoint;
 mod keyboard;
 mod mic;
 mod protocol;
