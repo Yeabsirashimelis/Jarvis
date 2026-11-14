@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { SafetyPolicy } from "./policy.ts";
 
 /** Something Jarvis wants to do that changes the PC, shown to the user for a decision. */
 export interface ApprovalRequest {
@@ -9,6 +10,8 @@ export interface ApprovalRequest {
   detail: string;
   /** The exact command, when there is one, so the user can see it. */
   command?: string;
+  /** Files or folders the action changes, checked against the safety policy. */
+  paths?: string[];
   createdAt: string;
 }
 
@@ -21,8 +24,19 @@ export type ApprovalAsk = Omit<ApprovalRequest, "id" | "createdAt"> & {
 /** What a tool returns when the user says no, so the model drops it. */
 export const DECLINED = "The user declined, so nothing was changed. Acknowledge it in a few words and do not ask again.";
 
+/** Thrown for actions the safety policy forbids; no approval is asked for. */
+export class BlockedError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(`Blocked for safety: ${reason}. This can't be approved; tell the user you won't do it and why, in a few words. This applies to this action only, not to other requests.`);
+    this.reason = reason;
+  }
+}
+
 export interface ApprovalEvents {
   requested: [request: ApprovalRequest];
+  blocked: [title: string, reason: string];
   resolved: [id: number, approved: boolean];
 }
 
@@ -44,6 +58,12 @@ export function parseYesNo(text: string): boolean | null {
 export class Approvals extends EventEmitter<ApprovalEvents> {
   private nextId = 1;
   private pending = new Map<number, { request: ApprovalRequest; settle: (ok: boolean) => void }>();
+  private policy: SafetyPolicy;
+
+  constructor(policy = new SafetyPolicy()) {
+    super();
+    this.policy = policy;
+  }
 
   hasPending(): boolean {
     return this.pending.size > 0;
@@ -53,8 +73,16 @@ export class Approvals extends EventEmitter<ApprovalEvents> {
     return [...this.pending.values()].map((p) => p.request);
   }
 
-  /** Resolves true only if the user approves before the timeout or abort. */
+  /**
+   * Resolves true only if the user approves before the timeout or abort.
+   * Rejects with BlockedError, without asking, if the policy forbids it.
+   */
   request(ask: Omit<ApprovalRequest, "id" | "createdAt">, signal: AbortSignal, timeoutMs = 60_000): Promise<boolean> {
+    const reason = this.blockedReason(ask);
+    if (reason) {
+      this.emit("blocked", ask.title, reason);
+      return Promise.reject(new BlockedError(reason));
+    }
     const request: ApprovalRequest = { ...ask, id: this.nextId++, createdAt: new Date().toISOString() };
     return new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => this.resolve(request.id, false), timeoutMs);
@@ -70,6 +98,18 @@ export class Approvals extends EventEmitter<ApprovalEvents> {
       });
       this.emit("requested", request);
     });
+  }
+
+  blockedReason(ask: { command?: string; paths?: string[] }): string | null {
+    if (ask.command) {
+      const reason = this.policy.checkCommand(ask.command);
+      if (reason) return reason;
+    }
+    for (const path of ask.paths ?? []) {
+      const reason = this.policy.checkPath(path);
+      if (reason) return reason;
+    }
+    return null;
   }
 
   /** Returns false if there was no such pending request. */

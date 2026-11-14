@@ -149,6 +149,10 @@ export class Presence {
     this.hub.feed(`Waiting for your approval: ${request.title}`, "attention");
   }
 
+  blocked(title: string, reason: string): void {
+    this.hub.feed(`Refused for safety: ${title} (${reason})`, "attention");
+  }
+
   approvalResolved(id: number, approved: boolean): void {
     const request = this.hub.state.approvals.find((a) => a.id === id);
     this.hub.approvalResolved(id, approved);

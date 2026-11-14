@@ -1,11 +1,17 @@
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Approvals } from "./approvals.ts";
 import { Assistant, type AssistantDeps } from "./assistant.ts";
 import type { Config } from "./config.ts";
 import { GroqClient } from "./groq.ts";
 import { LocalEmbedder } from "./memory/embedder.ts";
 import { MemoryService } from "./memory/index.ts";
 import { MemoryStore } from "./memory/store.ts";
+import { SafetyPolicy } from "./policy.ts";
 import { createTools } from "./tools/index.ts";
+
+/** Jarvis's own code and models: she must not be talked into breaking herself. */
+const JARVIS_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
 /** Wires the assistant to its memory and tools; shared by the server and the chat CLI. */
 export async function createAssistant(
@@ -19,5 +25,6 @@ export async function createAssistant(
 
   const groq = new GroqClient(config.groqApiKey);
   const tools = await createTools(config, memory, { groq, embedder });
-  return new Assistant({ config, groq, tools, memory, ...hooks });
+  const approvals = new Approvals(new SafetyPolicy({ protect: [JARVIS_ROOT, config.dataDir] }));
+  return new Assistant({ config, groq, tools, memory, approvals, ...hooks });
 }

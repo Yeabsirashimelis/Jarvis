@@ -290,6 +290,8 @@ export class Assistant {
    * answer arrived in.
    */
   private async askApproval(live: Live, ask: ApprovalAsk, speak: (sentence: string) => void): Promise<boolean> {
+    const blocked = this.approvals.blockedReason(ask);
+    if (blocked) return this.approvals.request(ask, live.controller.signal);
     speak(ask.question ?? `${ask.title}. Shall I go ahead, ${this.config.userTitle}?`);
     this.send({ type: "reply_end", turn: live.turn });
     const { question: _, ...request } = ask;

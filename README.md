@@ -99,6 +99,12 @@ details (and the exact command, if there is one). Answer by saying "yes" or
 card's buttons. No answer within a minute, a new request, or Stop all count
 as no.
 
+Some things are refused outright, whatever you answer: wiping or
+repartitioning drives, changing Windows, Program Files or ProgramData,
+deleting your main folders (Desktop, Documents, Downloads and so on) or
+Jarvis's own files, switching off Defender, the firewall or UAC, and reading
+saved passwords or credentials. The rules are in `brain/src/policy.ts`.
+
 To type to Jarvis instead of talking (handy for trying tools), run
 `npm run chat` in `brain/`. It uses the same memory and tools.
 

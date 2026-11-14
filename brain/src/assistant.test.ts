@@ -368,3 +368,26 @@ test("the stop button cancels a pending action", async () => {
 
   assert.deepEqual(log, ["kept"]);
 });
+
+test("a blocked action is refused without asking the user", async () => {
+  const sent: BrainMessage[] = [];
+  const requests: ChatMessage[][] = [];
+  const tools = new ToolRegistry().register({
+    name: "run_command",
+    description: "Runs a command.",
+    parameters: { type: "object", properties: { command: { type: "string" } } },
+    run: async (args, ctx) => ((await ctx.requestApproval!({ title: "Run a command", detail: "", command: String(args.command) })) ? "ran" : "declined"),
+  });
+  const groq = fakeGroq(
+    "",
+    [[{ type: "tool_call", call: { id: "c1", name: "run_command", arguments: '{"command":"Format-Volume -DriveLetter D"}' } }], text("I won't do that, sir.")],
+    requests,
+  );
+  const assistant = new Assistant({ config, groq, tools, send: (m) => sent.push(m) });
+
+  await assistant.handleText(1, "Wipe my D drive.");
+
+  assert.equal(assistant.approvals.hasPending(), false);
+  assert.match(String(requests[1].at(-1)!.content), /^Error: Blocked for safety: it would erase or repartition a drive/);
+  assert.deepEqual(sent.filter((m) => m.type === "speak").map((m) => m.type === "speak" && m.text), ["I won't do that, sir."]);
+});

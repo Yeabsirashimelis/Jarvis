@@ -26,6 +26,7 @@ const assistant = await createAssistant(config, {
 });
 assistant.approvals.on("requested", (request) => presence.approvalRequested(request));
 assistant.approvals.on("resolved", (id, approved) => presence.approvalResolved(id, approved));
+assistant.approvals.on("blocked", (title, reason) => presence.blocked(title, reason));
 
 core.on("connected", () => {
   console.log("core connected");

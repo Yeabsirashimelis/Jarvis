@@ -18,6 +18,8 @@ assistant.approvals.on("requested", (r) => {
   type yes or no`);
 });
 
+assistant.approvals.on("blocked", (title, reason) => console.log(`[refused for safety] ${title}: ${reason}`));
+
 // Lines are queued and answered one at a time. readline's async iterator
 // drops lines that arrive while a request is running once input ends, which
 // breaks piped input.
