@@ -37,6 +37,7 @@ impl PiperConfig {
 enum Request {
     Say(String),
     Stop,
+    Chime,
 }
 
 pub struct Speaker {
@@ -79,6 +80,11 @@ impl Speaker {
     pub fn stop(&self) {
         let _ = self.tx.send(Request::Stop);
     }
+
+    /// Short acknowledgement tone played when the wake word is heard.
+    pub fn chime(&self) {
+        let _ = self.tx.send(Request::Chime);
+    }
 }
 
 struct Worker {
@@ -117,6 +123,7 @@ impl Worker {
                     }
                 }
                 Request::Stop => self.stop(),
+                Request::Chime => self.player.append(chime(CHIME_RATE)),
             }
         }
         self.kill_piper();
@@ -206,6 +213,23 @@ impl Worker {
             let _ = child.wait();
         }
     }
+}
+
+const CHIME_RATE: u32 = 24_000;
+
+/// Two quick ascending tones with soft edges so they don't click.
+fn chime(rate: u32) -> SamplesBuffer {
+    let mut samples = Vec::new();
+    for (freq, ms) in [(880.0f32, 70u32), (1320.0, 90)] {
+        let n = (rate * ms / 1000) as usize;
+        let fade = n / 6;
+        for i in 0..n {
+            let t = i as f32 / rate as f32;
+            let edge = (i.min(n - 1 - i) as f32 / fade as f32).min(1.0);
+            samples.push((t * freq * std::f32::consts::TAU).sin() * 0.18 * edge);
+        }
+    }
+    SamplesBuffer::new(NonZero::new(1u16).unwrap(), NonZero::new(rate).unwrap(), samples)
 }
 
 fn voice_sample_rate(voice: &Path) -> anyhow::Result<u32> {

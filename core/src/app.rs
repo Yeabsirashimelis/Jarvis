@@ -70,7 +70,12 @@ impl App {
                 self.send(CoreMessage::UtteranceStart { turn: self.turn });
                 self.capturing = true;
                 match trigger {
-                    Trigger::WakeWord => out!("yes? (listening...)"),
+                    Trigger::WakeWord => {
+                        if let Some(speaker) = &self.speaker {
+                            speaker.chime();
+                        }
+                        out!("yes? (listening...)");
+                    }
                     Trigger::Manual => out!("listening..."),
                 }
             }
