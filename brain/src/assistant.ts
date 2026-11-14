@@ -1,3 +1,4 @@
+import type { ActivityLog } from "./activity.ts";
 import { Approvals, parseYesNo, type ApprovalAsk } from "./approvals.ts";
 import { SentenceChunker } from "./chunker.ts";
 import { isEcho, RecentSpeech } from "./echo.ts";
@@ -6,7 +7,7 @@ import { RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from
 import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
-import type { Artifact, ToolRegistry } from "./tools/registry.ts";
+import { looksFailed, type Artifact, type ToolRegistry } from "./tools/registry.ts";
 import { durationSeconds } from "./wav.ts";
 
 const MIN_UTTERANCE_SECONDS = 0.3;
@@ -33,6 +34,8 @@ export interface AssistantDeps {
   onTool?: (call: ToolCall) => ((result: string) => void) | void;
   onArtifact?: (artifact: Artifact) => void;
   approvals?: Approvals;
+  /** Permanent record of every tool call. */
+  activity?: ActivityLog;
   /** The core's latest turn; a reply that waited on an approval continues there. */
   currentTurn?: () => number;
 }
@@ -50,6 +53,7 @@ export class Assistant {
   /** Risky actions waiting for the user's yes or no. */
   readonly approvals: Approvals;
   private currentTurn?: () => number;
+  readonly activity?: ActivityLog;
   private config: Config;
   private groq: GroqClient;
   private tools: ToolRegistry;
@@ -72,6 +76,7 @@ export class Assistant {
     this.onArtifact = deps.onArtifact;
     this.approvals = deps.approvals ?? new Approvals();
     this.currentTurn = deps.currentTurn;
+    this.activity = deps.activity;
     for (const m of this.memory?.store.recentMessages(RESTORED_MESSAGES) ?? []) {
       this.history.push({ role: m.role, content: m.content });
     }
@@ -259,14 +264,22 @@ export class Assistant {
         });
         for (const call of calls) {
           const done = this.onTool?.(call);
-          const result = await this.tools.call(call, {
-            signal,
-            untilQuiet,
-            silenceReply: () => (silenced = true),
-            say: speak,
-            publish: (artifact) => this.onArtifact?.(artifact),
-            requestApproval: (ask) => this.askApproval(live, ask, speak),
-          });
+          const entry = this.activity?.start(call.name, call.arguments, request);
+          let result: string;
+          try {
+            result = await this.tools.call(call, {
+              signal,
+              untilQuiet,
+              silenceReply: () => (silenced = true),
+              say: speak,
+              publish: (artifact) => this.onArtifact?.(artifact),
+              requestApproval: (ask) => this.askApproval(live, ask, speak, entry),
+            });
+          } catch (err) {
+            if (entry !== undefined) this.activity!.finish(entry, signal.aborted ? "Interrupted before it finished." : String(err), true);
+            throw err;
+          }
+          if (entry !== undefined) this.activity!.finish(entry, result, looksFailed(result));
           done?.(result);
           console.log(`[turn ${live.turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
           messages.push({ role: "tool", tool_call_id: call.id, content: result });
@@ -289,15 +302,21 @@ export class Assistant {
    * answer without the wake word. The reply carries on in whichever turn the
    * answer arrived in.
    */
-  private async askApproval(live: Live, ask: ApprovalAsk, speak: (sentence: string) => void): Promise<boolean> {
-    const blocked = this.approvals.blockedReason(ask);
-    if (blocked) return this.approvals.request(ask, live.controller.signal);
-    speak(ask.question ?? `${ask.title}. Shall I go ahead, ${this.config.userTitle}?`);
+  private async askApproval(live: Live, ask: ApprovalAsk, speak: (sentence: string) => void, entry?: number): Promise<boolean> {
+    const { question, ...request } = ask;
+    const blocked = this.approvals.blockedReason(request);
+    if (blocked) {
+      if (entry !== undefined) this.activity!.decided(entry, request, "blocked", blocked);
+      // Rejects with BlockedError, and lets the Command Center know.
+      await this.approvals.request(request, live.controller.signal);
+      return false;
+    }
+    speak(question ?? `${ask.title}. Shall I go ahead, ${this.config.userTitle}?`);
     this.send({ type: "reply_end", turn: live.turn });
-    const { question: _, ...request } = ask;
-    const approved = await this.approvals.request(request, live.controller.signal);
+    const answer = await this.approvals.request(request, live.controller.signal);
+    if (entry !== undefined) this.activity!.decided(entry, request, answer);
     live.turn = Math.max(live.turn, this.currentTurn?.() ?? live.turn);
-    return approved;
+    return answer === "approved";
   }
 
   /** Every preference, plus the memories closest in meaning to the request. */

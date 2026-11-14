@@ -17,7 +17,7 @@ test("a request waits for the user's decision", async () => {
   assert.equal(approvals.hasPending(), true);
   assert.deepEqual(seen, ["Delete old installers"]);
   assert.equal(approvals.resolve(approvals.list()[0].id, true), true);
-  assert.equal(await decision, true);
+  assert.equal(await decision, "approved");
   assert.equal(approvals.hasPending(), false);
 });
 
@@ -25,13 +25,13 @@ test("a spoken answer resolves the latest request", async () => {
   const approvals = new Approvals();
   const decision = approvals.request({ title: "Move files", detail: "" }, new AbortController().signal);
   assert.equal(approvals.answerLatest(false), true);
-  assert.equal(await decision, false);
+  assert.equal(await decision, "declined");
   assert.equal(approvals.answerLatest(true), false);
 });
 
 test("no answer in time counts as no", async () => {
   const approvals = new Approvals();
-  assert.equal(await approvals.request({ title: "Rename", detail: "" }, new AbortController().signal, 20), false);
+  assert.equal(await approvals.request({ title: "Rename", detail: "" }, new AbortController().signal, 20), "expired");
   assert.equal(approvals.hasPending(), false);
 });
 
@@ -40,5 +40,5 @@ test("cancelling the request counts as no", async () => {
   const controller = new AbortController();
   const decision = approvals.request({ title: "Run command", detail: "" }, controller.signal);
   controller.abort();
-  assert.equal(await decision, false);
+  assert.equal(await decision, "cancelled");
 });

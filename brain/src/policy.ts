@@ -9,7 +9,7 @@ import { win32 } from "node:path";
  */
 export class SafetyPolicy {
   /** Folders that can't be changed at all, nor anything inside them. */
-  private sealed: string[];
+  private sealed: { key: string; name: string }[];
   /** Folders whose contents may change but which can't themselves be removed or moved. */
   private pinned: string[];
   private env: NodeJS.ProcessEnv;
@@ -29,7 +29,7 @@ export class SafetyPolicy {
       `${systemDrive}Recovery`,
       `${systemDrive}Boot`,
       ...(options.protect ?? []),
-    ].map(normalize);
+    ].map((dir) => ({ key: normalize(dir), name: win32.resolve(dir) }));
     this.pinned = [
       `${systemDrive}Users`,
       home,
@@ -39,15 +39,8 @@ export class SafetyPolicy {
 
   /** Why changing this path is off limits, or null if approval may allow it. */
   checkPath(path: string): string | null {
-    const p = normalize(expandEnv(path, this.env, this.home));
-    if (/^[a-z]:\\?$/.test(p)) return `${path} is a whole drive`;
-    if (/\\(system volume information|\$recycle\.bin)(\\|$)/.test(p)) return `${path} is a Windows system area`;
-    if (/^[a-z]:\\(pagefile|hiberfil|swapfile)\.sys$|^[a-z]:\\bootmgr$/.test(p)) return `${path} is a Windows system file`;
-    for (const root of this.sealed) {
-      if (p === root || p.startsWith(`${root}\\`)) return `${path} is inside a protected folder (${root})`;
-    }
-    if (this.pinned.includes(p)) return `${path} is one of your main folders`;
-    return null;
+    const why = this.why(path);
+    return why && `${path} ${why}`;
   }
 
   /** Why this command is off limits, or null if approval may allow it. */
@@ -58,10 +51,23 @@ export class SafetyPolicy {
     }
     if (DESTRUCTIVE_VERB.test(c)) {
       for (const path of pathsIn(command)) {
-        const reason = this.checkPath(path);
-        if (reason) return `it would change ${reason}`;
+        const why = this.why(path);
+        if (why) return `it would change ${path}, which ${why}`;
       }
     }
+    return null;
+  }
+
+  /** "is a whole drive", "is inside the protected folder C:\Windows", and so on. */
+  private why(path: string): string | null {
+    const p = normalize(expandEnv(path, this.env, this.home));
+    if (/^[a-z]:\\?$/.test(p)) return "is a whole drive";
+    if (/\\(system volume information|\$recycle\.bin)(\\|$)/.test(p)) return "is a Windows system area";
+    if (/^[a-z]:\\(pagefile|hiberfil|swapfile)\.sys$|^[a-z]:\\bootmgr$/.test(p)) return "is a Windows system file";
+    for (const root of this.sealed) {
+      if (p === root.key || p.startsWith(`${root.key}\\`)) return `is inside the protected folder ${root.name}`;
+    }
+    if (this.pinned.includes(p)) return "is one of your main folders";
     return null;
   }
 }

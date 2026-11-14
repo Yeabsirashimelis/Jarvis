@@ -2,7 +2,7 @@ import { basename } from "node:path";
 import type { ApprovalRequest } from "../approvals.ts";
 import type { ToolCall } from "../groq.ts";
 import type { BrainMessage } from "../protocol.ts";
-import type { Artifact } from "../tools/registry.ts";
+import { looksFailed as failed, type Artifact } from "../tools/registry.ts";
 import type { UiHub } from "./ui-hub.ts";
 
 /** Piper speaks roughly this many characters a second (same estimate as the assistant). */
@@ -42,10 +42,7 @@ export function taskLabel(call: ToolCall): string | null {
   }
 }
 
-/** A tool result that starts with an error or a refusal counts as a failure. */
-export function failed(result: string): boolean {
-  return /^(error|not saved|couldn't|no installed app|there is no)/i.test(result.trim());
-}
+export { looksFailed as failed } from "../tools/registry.ts";
 
 /**
  * Turns the brain's traffic into what the Command Center shows: Jarvis's

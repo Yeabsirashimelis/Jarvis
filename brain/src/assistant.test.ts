@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { ActivityLog } from "./activity.ts";
 import { Assistant } from "./assistant.ts";
 import type { Config } from "./config.ts";
 import { RateLimitError, type ChatEvent, type ChatMessage, type GroqClient } from "./groq.ts";
@@ -390,4 +391,50 @@ test("a blocked action is refused without asking the user", async () => {
   assert.equal(assistant.approvals.hasPending(), false);
   assert.match(String(requests[1].at(-1)!.content), /^Error: Blocked for safety: it would erase or repartition a drive/);
   assert.deepEqual(sent.filter((m) => m.type === "speak").map((m) => m.type === "speak" && m.text), ["I won't do that, sir."]);
+});
+
+test("every tool call and approval ends up in the activity log", async () => {
+  const activity = new ActivityLog(":memory:");
+  const log: string[] = [];
+  const steps = [...deleteSteps(), ...deleteSteps(), [{ type: "tool_call", call: { id: "c3", name: "delete_files", arguments: "{}" } } as ChatEvent]];
+  const assistant = new Assistant({ config, groq: fakeGroq("", steps), tools: guardedTool(log), send: () => {}, activity });
+
+  const first = assistant.handleText(1, "Clear out my old installers.");
+  await until(() => assistant.approvals.hasPending());
+  await assistant.handleText(1, "Yes.");
+  await first;
+
+  const second = assistant.handleText(2, "Do it again.");
+  await until(() => assistant.approvals.hasPending());
+  await assistant.handleText(2, "No.");
+  await second;
+
+  const [declined, approved] = activity.list();
+  assert.equal(approved.request, "Clear out my old installers.");
+  assert.equal(approved.title, "Delete 3 installers from Downloads");
+  assert.equal(approved.decision, "approved");
+  assert.equal(approved.status, "done");
+  assert.equal(approved.result, "Deleted 3 files.");
+  assert.equal(declined.decision, "declined");
+  assert.equal(declined.status, "not_done");
+});
+
+test("a blocked action is logged as blocked, with the reason", async () => {
+  const activity = new ActivityLog(":memory:");
+  const tools = new ToolRegistry().register({
+    name: "run_command",
+    description: "Runs a command.",
+    parameters: { type: "object", properties: { command: { type: "string" } } },
+    run: async (args, ctx) => ((await ctx.requestApproval!({ title: "Wipe D", detail: "", command: String(args.command) })) ? "ran" : "declined"),
+  });
+  const groq = fakeGroq("", [[{ type: "tool_call", call: { id: "c1", name: "run_command", arguments: '{"command":"Format-Volume -DriveLetter D"}' } }], text("No, sir.")]);
+  const assistant = new Assistant({ config, groq, tools, send: () => {}, activity });
+
+  await assistant.handleText(1, "Wipe my D drive.");
+
+  const [entry] = activity.list();
+  assert.equal(entry.decision, "blocked");
+  assert.equal(entry.reason, "it would erase or repartition a drive");
+  assert.equal(entry.command, "Format-Volume -DriveLetter D");
+  assert.equal(entry.status, "not_done");
 });

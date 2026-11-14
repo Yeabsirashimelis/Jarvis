@@ -18,6 +18,11 @@ export interface ToolContext {
   requestApproval?: (ask: ApprovalAsk) => Promise<boolean>;
 }
 
+/** A tool result that starts with an error or a refusal counts as a failure. */
+export function looksFailed(result: string): boolean {
+  return /^(error|not saved|couldn't|no installed app|there is no)/i.test(result.trim());
+}
+
 export interface Artifact {
   kind: "report" | "document";
   title: string;

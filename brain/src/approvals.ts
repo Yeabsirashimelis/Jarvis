@@ -1,5 +1,9 @@
 import { EventEmitter } from "node:events";
+import type { Decision } from "./activity.ts";
 import { SafetyPolicy } from "./policy.ts";
+
+/** How a request that reached the user ended (blocked ones never do). */
+export type Answer = Exclude<Decision, "blocked">;
 
 /** Something Jarvis wants to do that changes the PC, shown to the user for a decision. */
 export interface ApprovalRequest {
@@ -37,7 +41,7 @@ export class BlockedError extends Error {
 export interface ApprovalEvents {
   requested: [request: ApprovalRequest];
   blocked: [title: string, reason: string];
-  resolved: [id: number, approved: boolean];
+  resolved: [id: number, approved: boolean, answer: Answer];
 }
 
 const YES = /^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|proceed|approve|approved|confirm|confirmed|please do|affirmative|go for it)\b/;
@@ -57,7 +61,7 @@ export function parseYesNo(text: string): boolean | null {
  */
 export class Approvals extends EventEmitter<ApprovalEvents> {
   private nextId = 1;
-  private pending = new Map<number, { request: ApprovalRequest; settle: (ok: boolean) => void }>();
+  private pending = new Map<number, { request: ApprovalRequest; settle: (answer: Answer) => void }>();
   private policy: SafetyPolicy;
 
   constructor(policy = new SafetyPolicy()) {
@@ -74,26 +78,26 @@ export class Approvals extends EventEmitter<ApprovalEvents> {
   }
 
   /**
-   * Resolves true only if the user approves before the timeout or abort.
+   * Resolves "approved" only if the user says yes before the timeout or abort.
    * Rejects with BlockedError, without asking, if the policy forbids it.
    */
-  request(ask: Omit<ApprovalRequest, "id" | "createdAt">, signal: AbortSignal, timeoutMs = 60_000): Promise<boolean> {
+  request(ask: Omit<ApprovalRequest, "id" | "createdAt">, signal: AbortSignal, timeoutMs = 60_000): Promise<Answer> {
     const reason = this.blockedReason(ask);
     if (reason) {
       this.emit("blocked", ask.title, reason);
       return Promise.reject(new BlockedError(reason));
     }
     const request: ApprovalRequest = { ...ask, id: this.nextId++, createdAt: new Date().toISOString() };
-    return new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => this.resolve(request.id, false), timeoutMs);
-      const onAbort = () => this.resolve(request.id, false);
+    return new Promise<Answer>((resolve) => {
+      const timer = setTimeout(() => this.settle(request.id, "expired"), timeoutMs);
+      const onAbort = () => this.settle(request.id, "cancelled");
       signal.addEventListener("abort", onAbort, { once: true });
       this.pending.set(request.id, {
         request,
-        settle: (ok) => {
+        settle: (answer) => {
           clearTimeout(timer);
           signal.removeEventListener("abort", onAbort);
-          resolve(ok);
+          resolve(answer);
         },
       });
       this.emit("requested", request);
@@ -114,11 +118,15 @@ export class Approvals extends EventEmitter<ApprovalEvents> {
 
   /** Returns false if there was no such pending request. */
   resolve(id: number, approved: boolean): boolean {
+    return this.settle(id, approved ? "approved" : "declined");
+  }
+
+  private settle(id: number, answer: Answer): boolean {
     const entry = this.pending.get(id);
     if (!entry) return false;
     this.pending.delete(id);
-    entry.settle(approved);
-    this.emit("resolved", id, approved);
+    entry.settle(answer);
+    this.emit("resolved", id, answer === "approved", answer);
     return true;
   }
 

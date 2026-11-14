@@ -1,5 +1,6 @@
 import { EventEmitter } from "node:events";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { ActivityEntry } from "../activity.ts";
 import type { ApprovalRequest } from "../approvals.ts";
 
 export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
@@ -41,6 +42,8 @@ export interface Snapshot {
   stats: SystemStats | null;
   /** Actions waiting for the user's yes or no. */
   approvals: ApprovalRequest[];
+  /** Latest actions that needed approval or were refused, newest first. */
+  activity: ActivityEntry[];
 }
 
 export type UiMessage =
@@ -53,7 +56,8 @@ export type UiMessage =
   | { type: "stats"; stats: SystemStats }
   | { type: "level"; mic: number; voice: number }
   | { type: "approval"; request: ApprovalRequest }
-  | { type: "approval_done"; id: number; approved: boolean };
+  | { type: "approval_done"; id: number; approved: boolean }
+  | { type: "activity"; entry: ActivityEntry };
 
 export interface UiEvents {
   say: [text: string];
@@ -64,6 +68,7 @@ export interface UiEvents {
 const KEEP_CHAT = 30;
 const KEEP_TASKS = 8;
 const KEEP_FEED = 20;
+const KEEP_ACTIVITY = 8;
 
 /**
  * Keeps the Command Center pages in sync: holds a snapshot of what Jarvis is
@@ -71,7 +76,7 @@ const KEEP_FEED = 20;
  */
 export class UiHub extends EventEmitter<UiEvents> {
   readonly wss = new WebSocketServer({ noServer: true });
-  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [] };
+  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [] };
   private nextTaskId = 1;
 
   constructor() {
@@ -137,6 +142,20 @@ export class UiHub extends EventEmitter<UiEvents> {
     if (!request) return;
     this.snapshot.approvals = this.snapshot.approvals.filter((a) => a.id !== id);
     this.broadcast({ type: "approval_done", id, approved });
+  }
+
+  /** Seeds the panel from the log when the brain starts. */
+  setActivity(entries: ActivityEntry[]): void {
+    this.snapshot.activity = entries.slice(0, KEEP_ACTIVITY);
+  }
+
+  /** Every change is sent (the full log page shows all of them); the snapshot keeps decided ones. */
+  activityChanged(entry: ActivityEntry): void {
+    if (entry.decision) {
+      const rest = this.snapshot.activity.filter((e) => e.id !== entry.id);
+      this.snapshot.activity = [entry, ...rest].sort((a, b) => b.id - a.id).slice(0, KEEP_ACTIVITY);
+    }
+    this.broadcast({ type: "activity", entry });
   }
 
   setStats(stats: SystemStats): void {

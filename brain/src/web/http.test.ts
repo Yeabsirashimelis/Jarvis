@@ -45,3 +45,18 @@ test("serves files from mounts and refuses anything else", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("serves read-only JSON endpoints with their query", async () => {
+  const server = createHttpServer({}, { "/api/echo": (q) => ({ limit: q.get("limit") }) });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const { port } = server.address() as AddressInfo;
+  try {
+    const res = await fetch(`http://127.0.0.1:${port}/api/echo?limit=5`);
+    assert.equal(res.headers.get("content-type"), "application/json; charset=utf-8");
+    assert.deepEqual(await res.json(), { limit: "5" });
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/echo`, { method: "POST" })).status, 405);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/api/other`)).status, 404);
+  } finally {
+    server.close();
+  }
+});

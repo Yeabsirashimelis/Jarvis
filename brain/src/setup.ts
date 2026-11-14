@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ActivityLog } from "./activity.ts";
 import { Approvals } from "./approvals.ts";
 import { Assistant, type AssistantDeps } from "./assistant.ts";
 import type { Config } from "./config.ts";
@@ -26,5 +27,6 @@ export async function createAssistant(
   const groq = new GroqClient(config.groqApiKey);
   const tools = await createTools(config, memory, { groq, embedder });
   const approvals = new Approvals(new SafetyPolicy({ protect: [JARVIS_ROOT, config.dataDir] }));
-  return new Assistant({ config, groq, tools, memory, approvals, ...hooks });
+  const activity = new ActivityLog(join(config.dataDir, "activity.db"));
+  return new Assistant({ config, groq, tools, memory, approvals, activity, ...hooks });
 }

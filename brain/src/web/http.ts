@@ -37,17 +37,28 @@ export function safeResolve(root: string, urlPath: string): string | null {
 /** `prefix` → folder. "/" serves the UI; others expose reports and documents. */
 export type Mounts = Record<string, string>;
 
-export function createHttpServer(mounts: Mounts): Server {
+/** Read-only JSON endpoints: exact path → handler given the query string. */
+export type Api = Record<string, (query: URLSearchParams) => unknown>;
+
+export function createHttpServer(mounts: Mounts, api: Api = {}): Server {
   const prefixes = Object.keys(mounts).sort((a, b) => b.length - a.length);
-  return createServer((req, res) => void serve(req, res, mounts, prefixes));
+  return createServer((req, res) => void serve(req, res, mounts, prefixes, api));
 }
 
-async function serve(req: IncomingMessage, res: ServerResponse, mounts: Mounts, prefixes: string[]): Promise<void> {
+async function serve(req: IncomingMessage, res: ServerResponse, mounts: Mounts, prefixes: string[], api: Api): Promise<void> {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405).end();
     return;
   }
-  const path = new URL(req.url ?? "/", "http://localhost").pathname;
+  const url = new URL(req.url ?? "/", "http://localhost");
+  const path = url.pathname;
+  const handler = Object.hasOwn(api, path) ? api[path] : undefined;
+  if (handler) {
+    const body = JSON.stringify(handler(url.searchParams));
+    res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
+    res.end(req.method === "HEAD" ? undefined : body);
+    return;
+  }
   const prefix = prefixes.find((p) => path === p || path.startsWith(p.endsWith("/") ? p : `${p}/`));
   if (!prefix) {
     res.writeHead(404).end("Not found");

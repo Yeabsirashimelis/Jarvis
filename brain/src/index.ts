@@ -27,6 +27,9 @@ const assistant = await createAssistant(config, {
 assistant.approvals.on("requested", (request) => presence.approvalRequested(request));
 assistant.approvals.on("resolved", (id, approved) => presence.approvalResolved(id, approved));
 assistant.approvals.on("blocked", (title, reason) => presence.blocked(title, reason));
+const activity = assistant.activity!;
+hub.setActivity(activity.list({ limit: 8, decidedOnly: true }));
+activity.on("changed", (entry) => hub.activityChanged(entry));
 
 core.on("connected", () => {
   console.log("core connected");
@@ -54,7 +57,17 @@ const stopStats = watchStats((stats) => hub.setStats(stats));
 
 // One port serves the Command Center, its files, and both live connections:
 // the Rust core on "/" and Command Center pages on "/ui".
-const http = createHttpServer({ "/": UI_DIR, [MOUNTS.reports]: config.reportsDir, [MOUNTS.documents]: config.documentsDir });
+const http = createHttpServer(
+  { "/": UI_DIR, [MOUNTS.reports]: config.reportsDir, [MOUNTS.documents]: config.documentsDir },
+  {
+    "/api/activity": (q) =>
+      activity.list({
+        limit: Number(q.get("limit")) || 50,
+        before: Number(q.get("before")) || undefined,
+        decidedOnly: q.get("decided") === "1",
+      }),
+  },
+);
 http.on("upgrade", (req, socket, head) => {
   const path = new URL(req.url ?? "/", "http://localhost").pathname;
   const wss = path === "/ui" ? hub.wss : core.wss;
