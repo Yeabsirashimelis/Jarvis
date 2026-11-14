@@ -3,7 +3,9 @@ import { homedir } from "node:os";
 import { extname, join } from "node:path";
 import type { MemoryService } from "../memory/index.ts";
 import { installedApps } from "./apps.ts";
+import { describeTrack, pickTrack, searchCatalog, type Pick, type Track } from "./catalog.ts";
 import type { Tool } from "./registry.ts";
+import { findTrackId, playTrack } from "./spotify.ts";
 import { shellOpen } from "./windows.ts";
 
 export const PLATFORMS = ["youtube", "youtube_music", "spotify", "soundcloud", "local"] as const;
@@ -59,40 +61,63 @@ async function listAudioFiles(dir: string, depth = 4): Promise<string[]> {
   return files;
 }
 
-async function play(platform: Platform, query: string, signal: AbortSignal): Promise<string> {
+/**
+ * Plays on a streaming platform. `track` is the exact song when the catalog
+ * found one; otherwise the platform is searched with the raw words.
+ */
+async function playStreaming(platform: Exclude<Platform, "local">, query: string, track: Track | null, signal: AbortSignal): Promise<string> {
+  const words = track ? `${track.title} ${track.artist}` : query;
+  const what = track ? describeTrack(track) : `"${query}"`;
+
   switch (platform) {
     case "youtube":
     case "youtube_music": {
       const host = platform === "youtube" ? "www.youtube.com" : "music.youtube.com";
-      const id = await searchYouTube(query, signal);
+      const id = await searchYouTube(words, signal);
       if (!id) {
-        await shellOpen(`https://${host}/search?q=${encodeURIComponent(query)}`);
-        return `Couldn't pick a track automatically, so opened ${label(platform)} search results for "${query}".`;
+        await shellOpen(`https://${host}/search?q=${encodeURIComponent(words)}`);
+        return `Couldn't pick a video automatically, so opened ${label(platform)} search results for ${what}.`;
       }
       await shellOpen(`https://${host}/watch?v=${id}`);
-      return `Playing "${query}" on ${label(platform)}.`;
+      return `Playing ${what} on ${label(platform)}.`;
     }
     case "spotify": {
       const apps = await installedApps();
       if (!apps.some((a) => a.name.toLowerCase() === "spotify")) {
         return "Spotify isn't installed on this PC. Offer another platform.";
       }
-      await shellOpen(`spotify:search:${encodeURIComponent(query)}`);
-      return (
-        `Opened Spotify search for "${query}". Spotify only lets other apps start a specific song with Premium, ` +
-        "so tell the user to pick it from the results."
-      );
+      const id = track ? await findTrackId(track, signal) : null;
+      if (!id || !track) {
+        await shellOpen(`spotify:search:${encodeURIComponent(words)}`);
+        return `Couldn't find the exact track on Spotify, so opened Spotify search for ${what}; the user needs to pick it.`;
+      }
+      const playing = await playTrack(id, track, signal);
+      return playing
+        ? `Now playing on Spotify: ${playing}.`
+        : `Asked Spotify to play ${what}, but couldn't confirm it started. Suggest checking the Spotify window.`;
     }
     case "soundcloud":
-      await shellOpen(`https://soundcloud.com/search?q=${encodeURIComponent(query)}`);
-      return `Opened SoundCloud search for "${query}"; the user picks the track.`;
-    case "local": {
-      const folder = join(homedir(), "Music");
-      const tracks = matchingTracks(await listAudioFiles(folder), query);
-      if (tracks.length === 0) return `No audio files matching "${query}" in ${folder}.`;
-      await shellOpen(tracks[0]);
-      return `Playing ${tracks[0]}${tracks.length > 1 ? ` (${tracks.length - 1} other matches)` : ""}.`;
-    }
+      await shellOpen(`https://soundcloud.com/search?q=${encodeURIComponent(words)}`);
+      return `Opened SoundCloud search for ${what}; the user picks the track.`;
+  }
+}
+
+async function playLocal(query: string): Promise<string> {
+  const folder = join(homedir(), "Music");
+  const tracks = matchingTracks(await listAudioFiles(folder), query);
+  if (tracks.length === 0) return `No audio files matching "${query}" in ${folder}.`;
+  await shellOpen(tracks[0]);
+  return `Playing ${tracks[0]}${tracks.length > 1 ? ` (${tracks.length - 1} other matches)` : ""}.`;
+}
+
+/** Looks the request up in the music catalog to find the exact song. */
+async function resolve(query: string, signal: AbortSignal): Promise<Pick> {
+  try {
+    return pickTrack(query, await searchCatalog(query, signal));
+  } catch (err) {
+    if (signal.aborted) throw err;
+    // Catalog unreachable: carry on with a plain platform search.
+    return { kind: "none" };
   }
 }
 
@@ -106,7 +131,8 @@ export function musicTools(memory: MemoryService): Tool[] {
   const playMusic: Tool = {
     name: "play_music",
     description:
-      "Play music: a song, artist, album, genre or mood. Pass platform only if the user named one in this request; otherwise " +
+      "Play music: a song, artist, album, genre or mood. Put the song title and artist in query when known. Pass platform only if " +
+      "the user named one in this request; otherwise " +
       "leave it out and the user's saved default is used. If there is no default, this returns a message asking you to find out " +
       "which platform they want.",
     parameters: {
@@ -128,7 +154,17 @@ export function musicTools(memory: MemoryService): Tool[] {
           `SoundCloud or their local files). After playing, offer to save it as their default with remember (kind preference, key ${PREFERENCE_KEY}).`
         );
       }
-      return play(platform, query, ctx.signal);
+      if (platform === "local") return playLocal(query);
+
+      const pick = await resolve(query, ctx.signal);
+      if (pick.kind === "ask") {
+        const options = pick.options.map((t, i) => `${i + 1}) ${describeTrack(t)}`).join("; ");
+        return (
+          `Several different songs match "${query}": ${options}. Ask the user which one they mean (briefly, by artist), ` +
+          "then call play_music again with that song's title and artist."
+        );
+      }
+      return playStreaming(platform, query, pick.kind === "play" ? pick.track : null, ctx.signal);
     },
   };
   return [playMusic];
