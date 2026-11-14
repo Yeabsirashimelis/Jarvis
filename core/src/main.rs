@@ -4,10 +4,12 @@ mod endpoint;
 mod keyboard;
 mod listener;
 mod mic;
+mod paths;
 mod protocol;
 mod resample;
 mod speaker;
 mod vad;
+mod voices;
 mod wakeword;
 
 use tokio::sync::mpsc;
@@ -23,7 +25,16 @@ async fn main() -> anyhow::Result<()> {
     let (events_tx, events_rx) = mpsc::unbounded_channel();
     let listener = listener::spawn(audio_rx, events_tx)?;
 
-    let speaker = match speaker::Speaker::start(speaker::PiperConfig::from_env()) {
+    let voice = match std::env::var("JARVIS_VOICE") {
+        Ok(name) => voices::index_of(&name).unwrap_or_else(|| {
+            eprintln!("unknown voice {name:?}; available: {}", voices::names());
+            0
+        }),
+        Err(_) => 0,
+    };
+    println!("voice: {}", voices::VOICES[voice].label);
+
+    let speaker = match speaker::Speaker::start(&voices::VOICES[voice]) {
         Ok(speaker) => Some(speaker),
         Err(err) => {
             eprintln!("speech output disabled: {err:#}");

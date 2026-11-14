@@ -13,24 +13,35 @@ use anyhow::{Context, anyhow};
 use rodio::Player;
 use rodio::buffer::SamplesBuffer;
 
+use crate::paths;
+use crate::voices::Voice;
+
 /// About 50 ms of audio at Piper's usual 22.05 kHz.
 const READ_CHUNK_SAMPLES: usize = 1102;
 
-pub struct PiperConfig {
-    pub binary: PathBuf,
-    pub voice: PathBuf,
+/// A voice resolved to the files and settings Piper needs.
+struct VoiceSpec {
+    model: PathBuf,
+    speaker: Option<u32>,
+    sample_rate: u32,
 }
 
-impl PiperConfig {
-    pub fn from_env() -> Self {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let binary = std::env::var_os("JARVIS_PIPER_BIN")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| root.join("bin/piper/piper.exe"));
-        let voice = std::env::var_os("JARVIS_PIPER_VOICE")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| root.join("models/en_GB-alan-medium.onnx"));
-        Self { binary, voice }
+impl VoiceSpec {
+    fn resolve(voice: &Voice) -> anyhow::Result<Self> {
+        let model = paths::models_dir().join(voice.model);
+        if !model.exists() {
+            return Err(anyhow!(
+                "voice {} not found at {} (run scripts/setup-piper.ps1)",
+                voice.name,
+                model.display()
+            ));
+        }
+        let sample_rate = voice_sample_rate(&model)?;
+        Ok(Self {
+            model,
+            speaker: voice.speaker,
+            sample_rate,
+        })
     }
 }
 
@@ -38,6 +49,7 @@ enum Request {
     Say(String),
     Stop,
     Chime,
+    SetVoice(VoiceSpec),
 }
 
 pub struct Speaker {
@@ -45,23 +57,21 @@ pub struct Speaker {
 }
 
 impl Speaker {
-    pub fn start(config: PiperConfig) -> anyhow::Result<Self> {
-        if !config.binary.exists() {
+    pub fn start(voice: &Voice) -> anyhow::Result<Self> {
+        let binary = paths::piper_binary();
+        if !binary.exists() {
             return Err(anyhow!(
                 "Piper not found at {} (run scripts/setup-piper.ps1)",
-                config.binary.display()
+                binary.display()
             ));
         }
-        if !config.voice.exists() {
-            return Err(anyhow!("voice not found at {}", config.voice.display()));
-        }
-        let sample_rate = voice_sample_rate(&config.voice)?;
+        let spec = VoiceSpec::resolve(voice)?;
 
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::channel();
         std::thread::Builder::new()
             .name("speaker".into())
-            .spawn(move || match Worker::new(config, sample_rate) {
+            .spawn(move || match Worker::new(binary, spec) {
                 Ok(mut worker) => {
                     let _ = ready_tx.send(Ok(()));
                     worker.run(rx);
@@ -84,6 +94,13 @@ impl Speaker {
         let _ = self.tx.send(Request::Stop);
     }
 
+    /// Switches voice, dropping anything still queued in the old one.
+    pub fn set_voice(&self, voice: &Voice) -> anyhow::Result<()> {
+        let spec = VoiceSpec::resolve(voice)?;
+        let _ = self.tx.send(Request::SetVoice(spec));
+        Ok(())
+    }
+
     /// Short acknowledgement tone played when the wake word is heard.
     pub fn chime(&self) {
         let _ = self.tx.send(Request::Chime);
@@ -91,8 +108,8 @@ impl Speaker {
 }
 
 struct Worker {
-    config: PiperConfig,
-    sample_rate: u32,
+    binary: PathBuf,
+    voice: VoiceSpec,
     // Keeps the output device open.
     _device: rodio::MixerDeviceSink,
     player: Arc<Player>,
@@ -102,13 +119,13 @@ struct Worker {
 }
 
 impl Worker {
-    fn new(config: PiperConfig, sample_rate: u32) -> anyhow::Result<Self> {
+    fn new(binary: PathBuf, voice: VoiceSpec) -> anyhow::Result<Self> {
         let device =
             rodio::DeviceSinkBuilder::open_default_sink().context("opening audio output")?;
         let player = Arc::new(Player::connect_new(device.mixer()));
         let mut worker = Self {
-            config,
-            sample_rate,
+            binary,
+            voice,
             _device: device,
             player,
             generation: Arc::new(AtomicU64::new(0)),
@@ -128,6 +145,10 @@ impl Worker {
                 }
                 Request::Stop => self.stop(),
                 Request::Chime => self.player.append(chime(CHIME_RATE)),
+                Request::SetVoice(voice) => {
+                    self.voice = voice;
+                    self.stop();
+                }
             }
         }
         self.kill_piper();
@@ -163,22 +184,27 @@ impl Worker {
     }
 
     fn spawn_piper(&mut self) -> anyhow::Result<()> {
-        let mut child = Command::new(&self.config.binary)
+        let mut command = Command::new(&self.binary);
+        command
             .arg("--model")
-            .arg(&self.config.voice)
-            .arg("--output-raw")
+            .arg(&self.voice.model)
+            .arg("--output-raw");
+        if let Some(speaker) = self.voice.speaker {
+            command.arg("--speaker").arg(speaker.to_string());
+        }
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .spawn()
-            .with_context(|| format!("starting {}", self.config.binary.display()))?;
+            .with_context(|| format!("starting {}", self.binary.display()))?;
 
         let stdin = BufWriter::new(child.stdin.take().unwrap());
         let mut stdout = child.stdout.take().unwrap();
         let player = self.player.clone();
         let generation = self.generation.clone();
         let mine = generation.load(Ordering::SeqCst);
-        let rate = NonZero::new(self.sample_rate).unwrap();
+        let rate = NonZero::new(self.voice.sample_rate).unwrap();
         let mono = NonZero::new(1u16).unwrap();
 
         std::thread::Builder::new()

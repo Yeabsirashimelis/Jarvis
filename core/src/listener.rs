@@ -2,13 +2,13 @@
 //! once a capture starts, uses voice activity detection to find where the
 //! utterance ends. Runs on its own thread because model inference blocks.
 
-use std::path::PathBuf;
 use std::sync::mpsc;
 
 use anyhow::Context;
 use tokio::sync::mpsc as tokio_mpsc;
 
 use crate::endpoint::{Decision, EndpointConfig, Endpointer};
+use crate::paths;
 use crate::resample::to_pcm16;
 use crate::vad::{self, Vad};
 use crate::wakeword::WakeWord;
@@ -45,12 +45,6 @@ pub struct Listener {
     pub wake_word_enabled: bool,
 }
 
-pub fn models_dir() -> PathBuf {
-    std::env::var_os("JARVIS_MODELS_DIR")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../models"))
-}
-
 pub fn spawn(
     audio: mpsc::Receiver<Vec<f32>>,
     events: tokio_mpsc::UnboundedSender<Event>,
@@ -63,7 +57,7 @@ pub fn spawn(
         .spawn(move || {
             let setup = || -> anyhow::Result<(Vad, Option<WakeWord>)> {
                 let env = ort::init().build().context("starting ONNX Runtime")?;
-                let dir = models_dir();
+                let dir = paths::models_dir();
                 let vad = Vad::load(&env, &dir.join("silero_vad.onnx"))
                     .context("voice activity model missing; run scripts/setup-listening.ps1")?;
                 let wake = match WakeWord::load(&env, &dir, WAKE_MODEL) {
