@@ -2,14 +2,15 @@
 
 A voice assistant split into two processes:
 
-- **core** (Rust) — microphone capture, push-to-talk, speech playback.
+- **core** (Rust) — microphone capture, wake word, end-of-speech detection, speech playback.
 - **brain** (Node.js / TypeScript) — speech-to-text, language model, conversation state.
 
 The two talk over a local WebSocket. See [docs/protocol.md](docs/protocol.md).
 
 Everything runs on free services: Groq's free tier for transcription and
-the language model, and [Piper](https://github.com/rhasspy/piper) for local
-text-to-speech.
+the language model, [Piper](https://github.com/rhasspy/piper) for local
+text-to-speech, and [openWakeWord](https://github.com/dscripka/openWakeWord)
+plus [Silero VAD](https://github.com/snakers4/silero-vad) for local listening.
 
 ```
 mic ─► core ──PCM──► brain ──► Groq Whisper ──► Groq LLM (streamed)
@@ -27,8 +28,9 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
 ## Setup
 
 ```powershell
-# 1. Voice
+# 1. Voice and listening models
 ./scripts/setup-piper.ps1
+./scripts/setup-listening.ps1
 
 # 2. Brain
 cd brain
@@ -52,8 +54,15 @@ cd brain; npm start
 cd core; cargo run --release
 ```
 
-Press **Space** to start talking, **Space** again to send. Pressing Space
-while Jarvis is speaking interrupts it. **Q** quits.
+Say **"Hey Jarvis"**, wait for the chime, then ask your question. Jarvis
+notices when you stop talking and answers. You can also say it in one go:
+"Hey Jarvis, what time is it?"
+
+**Space** starts listening without the wake word; pressing it again sends
+immediately. Saying the wake word or pressing Space while Jarvis is talking
+interrupts it. **Q** quits.
+
+The first `cargo run` downloads ONNX Runtime into `core/target/ort-cache`.
 
 ## Troubleshooting
 
@@ -82,6 +91,7 @@ your own recording before starting Jarvis.
 | `JARVIS_BRAIN_URL` | core | `ws://127.0.0.1:7777` |
 | `JARVIS_PIPER_BIN` | core | `bin/piper/piper.exe` |
 | `JARVIS_PIPER_VOICE` | core | `models/en_GB-alan-medium.onnx` |
+| `JARVIS_MODELS_DIR` | core | `models/` |
 
 Groq's free tier allows roughly 1,000 chat requests and 2,000
 transcriptions per day, which is plenty for personal use.
