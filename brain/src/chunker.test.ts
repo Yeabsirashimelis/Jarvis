@@ -24,6 +24,21 @@ test("does not split on common abbreviations or initials", () => {
   assert.deepEqual(run(["Ask Dr. Banner and J. Rhodes. Now."]), ["Ask Dr. Banner and J. Rhodes.", "Now."]);
 });
 
+test("keeps a.m./p.m. and other lowercase continuations together", () => {
+  assert.deepEqual(run(["It is 3:59 p.m.", " today, sir. Anything", " else?"]), [
+    "It is 3:59 p.m. today, sir.",
+    "Anything else?",
+  ]);
+  assert.deepEqual(run(["Bring the suits, gloves, etc. and the car."]), ["Bring the suits, gloves, etc. and the car."]);
+});
+
+test("waits for the next word before closing on a dot", () => {
+  const chunker = new SentenceChunker();
+  assert.deepEqual(chunker.push("It is 9 p.m. "), []);
+  assert.deepEqual(chunker.push("Shall I"), ["It is 9 p.m."]);
+  assert.equal(chunker.flush(), "Shall I");
+});
+
 test("treats newlines as boundaries", () => {
   assert.deepEqual(run(["First line\nSecond line"]), ["First line", "Second line"]);
 });

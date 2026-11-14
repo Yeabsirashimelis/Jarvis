@@ -20,7 +20,14 @@ export class SentenceChunker {
       const next = this.buffer[i + 1];
       if (next === undefined) break;
       if (ch !== "\n" && !/\s/.test(next)) continue;
-      if (ch === "." && this.isAbbreviation(start, i)) continue;
+      if (ch === ".") {
+        // A lowercase word after the dot means it was an abbreviation such as
+        // "p.m." or "etc.", not the end of a sentence.
+        const following = this.buffer.slice(i + 1).match(/\S/)?.[0];
+        if (following === undefined) break;
+        if (/\p{Ll}/u.test(following)) continue;
+        if (this.isAbbreviation(start, i)) continue;
+      }
 
       const sentence = this.buffer.slice(start, i + 1).trim();
       if (sentence) sentences.push(sentence);
