@@ -2,6 +2,10 @@ import type { ToolCall, ToolDefinition } from "../groq.ts";
 
 export interface ToolContext {
   signal: AbortSignal;
+  /** Resolves once Jarvis has finished saying what was queued so far. */
+  untilQuiet?: () => Promise<void>;
+  /** Drops anything else the model says this turn, e.g. once music is playing. */
+  silenceReply?: () => void;
 }
 
 export interface Tool {

@@ -100,6 +100,46 @@ test("runs requested tools and continues with their results", async () => {
   ]);
 });
 
+test("lets tools wait until the queued speech has been said", async () => {
+  const sent: BrainMessage[] = [];
+  let waitedMs = -1;
+  const tools = new ToolRegistry().register({
+    name: "play_music",
+    description: "Plays music.",
+    parameters: { type: "object", properties: {} },
+    run: async (_args, ctx) => {
+      const start = Date.now();
+      await ctx.untilQuiet?.();
+      waitedMs = Date.now() - start;
+      return "Playing.";
+    },
+  });
+  // "Playing it now." is 15 characters: about 1.4 seconds of speech.
+  const groq = fakeGroq("", [[...text("Playing it now."), { type: "tool_call", call: { id: "p", name: "play_music", arguments: "{}" } }], []]);
+
+  await assistantWith(groq, sent, tools).handleText(8, "Play something.");
+
+  assert.ok(waitedMs >= 1200, `waited only ${waitedMs}ms`);
+});
+
+test("says nothing more once a tool asks for silence", async () => {
+  const sent: BrainMessage[] = [];
+  const tools = new ToolRegistry().register({
+    name: "play_music",
+    description: "Plays music.",
+    parameters: { type: "object", properties: {} },
+    run: async (_args, ctx) => {
+      ctx.silenceReply?.();
+      return "Playing.";
+    },
+  });
+  const groq = fakeGroq("", [[{ type: "tool_call", call: { id: "p", name: "play_music", arguments: "{}" } }], text("Enjoy the song, sir.")]);
+
+  await assistantWith(groq, sent, tools).handleText(9, "Play something.");
+
+  assert.deepEqual(sent, [{ type: "reply_end", turn: 9 }]);
+});
+
 test("stops looping after too many tool steps", async () => {
   const sent: BrainMessage[] = [];
   const loop: ChatEvent[] = [{ type: "tool_call", call: { id: "x", name: "missing", arguments: "{}" } }];

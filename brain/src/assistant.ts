@@ -13,6 +13,8 @@ const MIN_UTTERANCE_SECONDS = 0.3;
 const MAX_HISTORY_MESSAGES = 10;
 /** Messages from earlier sessions to pick the conversation back up with. */
 const RESTORED_MESSAGES = 10;
+/** Piper speaks roughly this many characters a second. */
+const SPOKEN_CHARS_PER_SECOND = 14;
 /** Model calls per request; stops a confused model from looping forever. */
 const MAX_TOOL_STEPS = 6;
 
@@ -36,6 +38,8 @@ export class Assistant {
   private tools: ToolRegistry;
   private send: (message: BrainMessage) => void;
   private memory?: MemoryService;
+  /** Estimated time (ms since epoch) when the speech sent so far ends. */
+  private speakingUntil = 0;
 
   constructor(deps: AssistantDeps) {
     this.config = deps.config;
@@ -49,6 +53,7 @@ export class Assistant {
   }
 
   interrupt(): void {
+    this.speakingUntil = 0;
     if (this.inFlight) {
       this.inFlight.abort();
       this.inFlight = null;
@@ -135,14 +140,19 @@ export class Assistant {
     const tools = this.tools.definitions();
     let reply = "";
     let first = true;
+    let silenced = false;
 
     const speak = (sentence: string) => {
+      if (silenced) return;
       if (first) {
         console.log(`[turn ${turn}] first sentence after ${ms(started)}`);
         first = false;
       }
+      const seconds = sentence.length / SPOKEN_CHARS_PER_SECOND + 0.3;
+      this.speakingUntil = Math.max(Date.now(), this.speakingUntil) + seconds * 1000;
       this.send({ type: "speak", turn, text: sentence });
     };
+    const untilQuiet = () => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, this.speakingUntil - Date.now())));
 
     try {
       for (let step = 0; step < MAX_TOOL_STEPS; step++) {
@@ -172,7 +182,7 @@ export class Assistant {
           tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
         });
         for (const call of calls) {
-          const result = await this.tools.call(call, { signal });
+          const result = await this.tools.call(call, { signal, untilQuiet, silenceReply: () => (silenced = true) });
           console.log(`[turn ${turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
           messages.push({ role: "tool", tool_call_id: call.id, content: result });
         }
