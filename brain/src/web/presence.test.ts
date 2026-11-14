@@ -62,3 +62,18 @@ test("shows tools as tasks and files as feed links", () => {
     hub.close();
   }
 });
+
+test("goes back to thinking after an acknowledgement while the request continues", async () => {
+  const hub = new UiHub();
+  const presence = new Presence(hub, { reports: "/files/reports", documents: "/files/documents" });
+  try {
+    presence.thinking("Research Acme.");
+    presence.sent({ type: "speak", turn: 1, text: "On it." });
+    assert.equal(hub.state.state, "speaking");
+    // "On it." takes about 0.7 seconds; the research is still running after that.
+    await new Promise((r) => setTimeout(r, 900));
+    assert.equal(hub.state.state, "thinking");
+  } finally {
+    hub.close();
+  }
+});

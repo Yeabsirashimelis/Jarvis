@@ -55,6 +55,9 @@ export class Presence {
   private mounts: { reports: string; documents: string };
   private speakingUntil = 0;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
+  private afterSpeech: ReturnType<typeof setTimeout> | null = null;
+  /** True from a request until its reply has ended. */
+  private busy = false;
 
   constructor(hub: UiHub, mounts: { reports: string; documents: string }) {
     this.hub = hub;
@@ -63,17 +66,22 @@ export class Presence {
 
   coreConnected(connected: boolean): void {
     this.hub.setCoreConnected(connected);
-    if (!connected) this.becomeIdle();
+    if (!connected) {
+      this.busy = false;
+      this.becomeIdle();
+    }
   }
 
   listening(): void {
     this.cancelIdle();
+    this.busy = true;
     this.hub.setState("listening");
   }
 
   /** A typed request, or a spoken one once the recording has ended. */
   thinking(userText?: string): void {
     this.cancelIdle();
+    this.busy = true;
     if (userText) this.hub.chat("user", userText);
     this.hub.setState("thinking");
   }
@@ -90,17 +98,25 @@ export class Presence {
         this.hub.setState("speaking");
         const seconds = message.text.length / SPOKEN_CHARS_PER_SECOND + 0.3;
         this.speakingUntil = Math.max(Date.now(), this.speakingUntil) + seconds * 1000;
+        // After an acknowledgement ("On it"), she is still working, not talking.
+        if (this.afterSpeech) clearTimeout(this.afterSpeech);
+        this.afterSpeech = setTimeout(() => {
+          if (this.busy) this.hub.setState("thinking");
+        }, this.speakingUntil - Date.now());
         break;
       }
       case "reply_end":
       case "no_speech":
+        this.busy = false;
         this.scheduleIdle();
         break;
       case "stop":
+        this.busy = false;
         this.speakingUntil = 0;
         this.becomeIdle();
         break;
       case "error":
+        this.busy = false;
         this.hub.feed(message.message, "attention");
         this.scheduleIdle();
         break;
