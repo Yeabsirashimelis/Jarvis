@@ -1,0 +1,44 @@
+# Core ↔ Brain protocol
+
+The brain runs a WebSocket server (default `ws://127.0.0.1:7777`). The core
+connects as a client. Control messages are JSON text frames; audio is sent as
+binary frames.
+
+## Audio format
+
+Microphone audio sent by the core is raw PCM: **16 kHz, mono, signed 16-bit
+little-endian**. The core resamples and downmixes before sending.
+
+## Core → Brain
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `hello` | `version` | Sent once after connecting. |
+| `utterance_start` | `turn` | User started speaking. `turn` is a counter owned by the core. |
+| *(binary frame)* | — | PCM audio for the current utterance. |
+| `utterance_end` | `turn` | User finished speaking; brain should transcribe and respond. |
+| `interrupt` | — | User cut in. Brain cancels any in-flight response. |
+
+## Brain → Core
+
+| Message | Fields | Meaning |
+|---|---|---|
+| `transcript` | `turn`, `text` | What the brain heard. |
+| `speak` | `turn`, `text` | One sentence to synthesize and play. Sent incrementally while the reply streams. |
+| `reply_end` | `turn` | No more `speak` messages for this turn. |
+| `stop` | — | Drop queued speech and stop playback now. |
+| `error` | `message` | Something failed; core shows it to the user. |
+
+## Example turn
+
+```
+core  → {"type":"utterance_start","turn":3}
+core  → <binary PCM> ...
+core  → {"type":"utterance_end","turn":3}
+brain → {"type":"transcript","turn":3,"text":"What time is it?"}
+brain → {"type":"speak","turn":3,"text":"It's half past nine, sir."}
+brain → {"type":"reply_end","turn":3}
+```
+
+Messages carrying a `turn` older than the current one are ignored by both
+sides, which makes interruption race-free.
