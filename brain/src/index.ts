@@ -1,23 +1,67 @@
+import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { CoreServer } from "./server.ts";
 import { createAssistant } from "./setup.ts";
+import { createHttpServer } from "./web/http.ts";
+import { Presence } from "./web/presence.ts";
+import { watchStats } from "./web/stats.ts";
+import { UiHub } from "./web/ui-hub.ts";
+
+const UI_DIR = fileURLToPath(new URL("../../ui", import.meta.url));
+const MOUNTS = { reports: "/files/reports", documents: "/files/documents" };
 
 const config = loadConfig();
-const server = new CoreServer(config.host, config.port);
-const assistant = await createAssistant(config, (message) => server.send(message));
+const core = new CoreServer();
+const hub = new UiHub();
+const presence = new Presence(hub, MOUNTS);
 
-server.on("connected", () => console.log("core connected"));
-server.on("disconnected", () => {
+const assistant = await createAssistant(config, {
+  send: (message) => {
+    core.send(message);
+    presence.sent(message);
+  },
+  onTool: (call) => presence.toolStarted(call),
+  onArtifact: (artifact) => presence.artifact(artifact),
+});
+
+core.on("connected", () => {
+  console.log("core connected");
+  presence.coreConnected(true);
+});
+core.on("disconnected", () => {
   console.log("core disconnected");
+  presence.coreConnected(false);
   assistant.interrupt();
 });
-server.on("interrupt", () => assistant.interrupt());
-server.on("utterance", (turn, pcm) => void assistant.handleUtterance(turn, pcm));
+core.on("listening", () => presence.listening());
+core.on("interrupt", () => assistant.interrupt());
+core.on("utterance", (turn, pcm) => void assistant.handleUtterance(turn, pcm));
 
-console.log(`jarvis brain listening on ws://${config.host}:${config.port} (model ${config.chatModel})`);
+// Typed requests from the Command Center are answered (and spoken) like speech.
+hub.on("say", (text) => {
+  presence.thinking(text);
+  void assistant.handleText(core.currentTurn, text);
+});
+hub.on("stop", () => assistant.interrupt());
+const stopStats = watchStats((stats) => hub.setStats(stats));
 
-const shutdown = async () => {
-  await server.close();
+// One port serves the Command Center, its files, and both live connections:
+// the Rust core on "/" and Command Center pages on "/ui".
+const http = createHttpServer({ "/": UI_DIR, [MOUNTS.reports]: config.reportsDir, [MOUNTS.documents]: config.documentsDir });
+http.on("upgrade", (req, socket, head) => {
+  const path = new URL(req.url ?? "/", "http://localhost").pathname;
+  const wss = path === "/ui" ? hub.wss : core.wss;
+  wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
+});
+http.listen(config.port, config.host, () => {
+  console.log(`jarvis brain on http://${config.host}:${config.port} (model ${config.chatModel})`);
+  console.log(`command center: http://localhost:${config.port}`);
+});
+
+const shutdown = () => {
+  stopStats();
+  hub.close();
+  http.close();
   process.exit(0);
 };
 process.on("SIGINT", shutdown);

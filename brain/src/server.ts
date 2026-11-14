@@ -3,6 +3,8 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { PROTOCOL_VERSION, parseCoreMessage, type BrainMessage } from "./protocol.ts";
 
 export interface CoreEvents {
+  /** The core started recording the user. */
+  listening: [];
   utterance: [turn: number, pcm: Buffer];
   interrupt: [];
   connected: [];
@@ -11,18 +13,23 @@ export interface CoreEvents {
 
 /**
  * Accepts a single core connection and turns its messages into events.
- * A new connection replaces the previous one.
+ * A new connection replaces the previous one. Connections are handed over
+ * by the HTTP server, which also serves the Command Center.
  */
 export class CoreServer extends EventEmitter<CoreEvents> {
-  private wss: WebSocketServer;
+  readonly wss = new WebSocketServer({ noServer: true });
   private socket: WebSocket | null = null;
   private turn = -1;
   private chunks: Buffer[] = [];
 
-  constructor(host: string, port: number) {
+  constructor() {
     super();
-    this.wss = new WebSocketServer({ host, port });
     this.wss.on("connection", (ws) => this.attach(ws));
+  }
+
+  /** The core's current turn, so typed requests are spoken in the same turn. */
+  get currentTurn(): number {
+    return Math.max(this.turn, 0);
   }
 
   send(message: BrainMessage): void {
@@ -69,6 +76,7 @@ export class CoreServer extends EventEmitter<CoreEvents> {
       case "utterance_start":
         this.turn = message.turn;
         this.chunks = [];
+        this.emit("listening");
         break;
       case "utterance_end":
         if (message.turn === this.turn) {

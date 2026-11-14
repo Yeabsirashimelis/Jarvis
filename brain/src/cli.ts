@@ -6,9 +6,11 @@ import { loadConfig } from "./config.ts";
 import { createAssistant } from "./setup.ts";
 
 const config = loadConfig();
-const assistant = await createAssistant(config, (message) => {
+const assistant = await createAssistant(config, {
+  send: (message) => {
   if (message.type === "speak") console.log(`jarvis: ${message.text}`);
-  if (message.type === "error") console.log(`error: ${message.message}`);
+    if (message.type === "error") console.log(`error: ${message.message}`);
+  },
 });
 
 // Lines are queued and answered one at a time. readline's async iterator
