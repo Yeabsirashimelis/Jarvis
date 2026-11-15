@@ -117,8 +117,10 @@ saved passwords or credentials. The rules are in `brain/src/policy.ts`.
 
 Open **Accounts** in the Command Center header. The first time, it walks you
 through a free, five-minute Google Cloud setup (a project, the Gmail and
-Calendar APIs, and a "Desktop app" client whose file you drop onto the
-page). After that, **Connect a Google account** opens Google's sign-in,
+Calendar APIs, your accounts added as test users, and a "Desktop app"
+client whose file you drop onto the page). In Google's testing mode each
+account has to sign in again every 7 days; Jarvis tells you, and
+**Reconnect** on the Accounts page takes one click. After that, **Connect a Google account** opens Google's sign-in,
 where you pick any account, whichever Chrome profile the tab opens in.
 Connect as many accounts as you like and give each a short name
 ("personal", "work"). You can also say "connect my Gmail".
