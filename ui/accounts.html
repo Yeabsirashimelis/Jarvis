@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis · Accounts</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="accounts.css">
+</head>
+<body class="page">
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 3"/><circle cx="14" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="2" fill="currentColor"/></svg>
+    <span class="name">JARVIS</span>
+    <span class="sub">ACCOUNTS</span>
+  </div>
+  <a class="back" href="/">Command Center</a>
+</header>
+
+<main class="accounts">
+  <p class="notice" id="notice" role="status" hidden></p>
+
+  <section class="panel" id="connected" hidden>
+    <h2>GOOGLE ACCOUNTS</h2>
+    <p class="lead">Jarvis reads mail and calendars from these accounts. Sending email or changing events always asks you first.</p>
+    <ul class="account-list" id="account-list"></ul>
+    <div class="row">
+      <a class="primary" href="/oauth/google/start" target="_blank" rel="noopener">+ Connect a Google account</a>
+      <button type="button" class="link" id="show-setup">Replace the Google setup file</button>
+    </div>
+    <p class="hint">Sign-in opens in a new tab. Choose any of your accounts there, whichever Chrome profile it opens in.</p>
+  </section>
+
+  <section class="panel setup" id="setup" hidden>
+    <h2>ONE-TIME GOOGLE SETUP</h2>
+    <p class="lead">Google needs to know about Jarvis before any account can be connected. It's free and takes about five minutes. You only do it once.</p>
+    <ol class="steps">
+      <li>
+        <strong>Create a project.</strong> Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud: new project</a>, name it <code>Jarvis</code> and click <em>Create</em>.
+      </li>
+      <li>
+        <strong>Turn on Gmail and Calendar.</strong> With the Jarvis project selected, open
+        <a href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener">Gmail API</a> and click <em>Enable</em>, then
+        <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Google Calendar API</a> and click <em>Enable</em>.
+      </li>
+      <li>
+        <strong>Describe the app.</strong> Open <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a> and click <em>Get started</em>.
+        App name <code>Jarvis</code>, your email as support email, Audience <em>External</em>, your email as contact, then <em>Create</em>.
+      </li>
+      <li>
+        <strong>Let your accounts in.</strong> Under <a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">Audience</a>, click <em>Publish app</em> and confirm.
+        <span class="why">No review is needed for your own use. Without publishing, Google signs Jarvis out every 7 days.</span>
+      </li>
+      <li>
+        <strong>Create the key.</strong> Under <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Clients</a>, click <em>Create client</em>, choose <em>Desktop app</em>, name it <code>Jarvis</code>, click <em>Create</em>, then <em>Download JSON</em>.
+      </li>
+      <li>
+        <strong>Give the file to Jarvis.</strong>
+        <label class="drop" id="drop">
+          <input type="file" id="client-file" accept=".json,application/json">
+          <span>Drop the downloaded <code>client_secret_….json</code> here, or click to choose it</span>
+        </label>
+        <span class="why">It stays on this PC in Jarvis's data folder and is never uploaded anywhere.</span>
+      </li>
+    </ol>
+    <p class="hint">When you connect, Google will say it hasn't verified this app. That's expected for your own project: click <em>Advanced</em>, then <em>Go to Jarvis</em>.</p>
+  </section>
+</main>
+
+<script type="module" src="accounts.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+/* Accounts page: builds on app.css tokens. */
+body.page { height: auto; min-height: 100%; overflow: auto; display: block; }
+.back { font-size: 13px; text-decoration: none; padding: 6px 12px; border: 1px solid var(--line-hot); border-radius: 999px; }
+
+.accounts { max-width: 760px; margin: 0 auto; padding: 24px 24px 48px; display: flex; flex-direction: column; gap: 18px; }
+.lead { margin: 0 0 16px; color: var(--muted); max-width: 62ch; }
+.hint { margin: 14px 0 0; font-size: 13px; color: var(--dim); }
+.why { display: block; margin-top: 4px; font-size: 13px; color: var(--dim); }
+code { font: 13px Consolas, "Cascadia Mono", monospace; color: var(--gold-pale); }
+em { font-style: normal; color: var(--gold-soft); }
+
+.notice { margin: 0; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line-hot); background: var(--panel-hot); }
+.notice.error { border-color: rgba(255, 107, 61, 0.6); color: var(--alert-soft); }
+
+.steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 16px; line-height: 1.55; }
+.steps li::marker { color: var(--gold); font-weight: 600; }
+
+.drop {
+  display: block; margin-top: 10px; padding: 22px; text-align: center; cursor: pointer;
+  border: 1.5px dashed var(--line-hot); border-radius: 12px; color: var(--gold-soft);
+  transition: background 0.2s, border-color 0.2s;
+}
+.drop:hover, .drop.over { background: rgba(255, 178, 85, 0.08); border-color: var(--gold); }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.drop:focus-within { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
+
+.account-list { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.account {
+  display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 14px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: rgba(0, 0, 0, 0.2);
+}
+.account .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.account.broken .dot { background: var(--alert); box-shadow: 0 0 8px var(--alert); }
+.account .who { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.account .label {
+  width: 100%; max-width: 220px; padding: 3px 8px; margin-left: -8px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text); font: 600 15px Inter, sans-serif;
+}
+.account .label:hover, .account .label:focus { border-color: var(--line-hot); outline: none; background: rgba(0, 0, 0, 0.3); }
+.account .email { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.account .state { font-size: 12px; color: var(--dim); }
+.account.broken .state { color: var(--alert-soft); }
+.account .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
+.primary {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 0 20px; border-radius: 999px;
+  background: var(--gold); color: #1e1006; font-weight: 600; text-decoration: none; box-shadow: 0 0 18px rgba(255, 178, 85, 0.35);
+}
+.primary:hover { color: #1e1006; filter: brightness(1.08); }
+.small { min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-hot); background: transparent; color: var(--gold-soft); font: inherit; font-size: 13px; cursor: pointer; }
+a.small { display: inline-flex; align-items: center; text-decoration: none; }
+button.small.danger { border-color: rgba(255, 107, 61, 0.55); color: var(--alert-soft); }
+button.small.armed { background: var(--alert); border-color: var(--alert); color: #1e0b04; }
+button.link { border: 0; background: none; padding: 0; color: var(--muted); font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
+
+@media (max-width: 560px) {
+  .accounts { padding: 16px 16px 40px; }
+  .account { grid-template-columns: auto 1fr; }
+  .account .actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
