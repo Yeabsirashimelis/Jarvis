@@ -285,6 +285,12 @@ export class Assistant {
 
         if (calls.length === 0) break;
 
+        // Nothing said yet and a slow tool is about to run: say so, rather than go quiet.
+        if (first && !silenced) {
+          const ack = calls.map((c) => this.tools.ack(c.name, this.config.userTitle)).find(Boolean);
+          if (ack) speak(ack);
+        }
+
         messages.push({
           role: "assistant",
           content: text,

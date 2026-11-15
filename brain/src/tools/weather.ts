@@ -113,6 +113,7 @@ async function forecast(place: Place, days: number, signal: AbortSignal): Promis
 export function weatherTools(memory: MemoryService): Tool[] {
   const weather: Tool = {
     name: "weather",
+    ack: ["Let me check the forecast.", "One moment, checking the weather."],
     description:
       "Current weather and the forecast for up to 7 days. Pass location only if the user named a place; otherwise their saved " +
       "home location is used, and if none is saved this asks you to find out where they are.",

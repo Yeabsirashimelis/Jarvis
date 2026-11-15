@@ -95,6 +95,7 @@ export function fileTools(options: FileToolsOptions): Tool[] {
   return [
     {
       name: "find_files",
+      ack: ["Let me look, {title}.", "Searching now.", "One moment, I'll find it."],
       description:
         "Finds the user's files by name, type, size or age (in their main folders unless a folder is given). Use it to get exact paths before opening, moving or deleting.",
       parameters: {
@@ -142,6 +143,7 @@ export function fileTools(options: FileToolsOptions): Tool[] {
     },
     {
       name: "list_folder",
+      ack: ["Let me have a look.", "One moment."],
       description: "Lists one folder's contents (sort by largest for what takes space).",
       parameters: {
         type: "object",

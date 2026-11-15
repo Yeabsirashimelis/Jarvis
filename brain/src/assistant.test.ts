@@ -465,3 +465,26 @@ test("a request too large for the token budget is retried without older context"
   assert.match(String(messages[3].content), /^x{400}…\(shortened/);
   assert.equal(String(messages[4].content).length, 2000);
 });
+
+test("says a short acknowledgement before a slow tool, unless something was already said", async () => {
+  const slow = () =>
+    new ToolRegistry().register({
+      name: "check_email",
+      ack: ["Let me check your inbox, {title}."],
+      description: "Checks email.",
+      parameters: { type: "object", properties: {} },
+      run: async () => "2 unread.",
+    });
+  const call = { type: "tool_call", call: { id: "c1", name: "check_email", arguments: "{}" } } as ChatEvent;
+
+  const quiet: BrainMessage[] = [];
+  await assistantWith(fakeGroq("", [[call], text("Two new emails, sir.")]), quiet, slow()).handleText(1, "Any email?");
+  assert.deepEqual(quiet.filter((m) => m.type === "speak").map((m) => m.type === "speak" && m.text), [
+    "Let me check your inbox, sir.",
+    "Two new emails, sir.",
+  ]);
+
+  const chatty: BrainMessage[] = [];
+  await assistantWith(fakeGroq("", [[...text("Checking now."), call], text("Two new emails.")]), chatty, slow()).handleText(1, "Any email?");
+  assert.deepEqual(chatty.filter((m) => m.type === "speak").map((m) => m.type === "speak" && m.text), ["Checking now.", "Two new emails."]);
+});

@@ -40,6 +40,12 @@ export interface Tool {
   description: string;
   /** JSON Schema for the arguments object. */
   parameters: object;
+  /**
+   * Said as the tool starts, when Jarvis hasn't spoken yet this turn, so a
+   * slow lookup isn't met with silence ("Let me check your inbox"). One is
+   * picked at random; "{title}" becomes how the user is addressed.
+   */
+  ack?: string[];
   /** Returns a short plain-text result for the model to read. */
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<string>;
 }
@@ -67,6 +73,13 @@ export class ToolRegistry {
 
   has(name: string): boolean {
     return this.tools.has(name);
+  }
+
+  /** A spoken acknowledgement for a tool that has some, else null. */
+  ack(name: string, title: string): string | null {
+    const phrases = this.tools.get(name)?.ack;
+    if (!phrases?.length) return null;
+    return phrases[Math.floor(Math.random() * phrases.length)].replaceAll("{title}", title);
   }
 
   /**

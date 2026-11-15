@@ -62,6 +62,7 @@ export function mailTools(google: GoogleAccounts, options: MailToolsOptions = {}
   return [
     {
       name: "check_email",
+      ack: ["Let me check your inbox, {title}.", "One moment, I'll look through your email.", "Checking your email now."],
       description:
         "Looks at the user's email: by default recent unread mail in the inbox of every connected account. Real mail is listed with sender, subject, time and first line; promotions and social mail are only counted. Use it for questions like \"any important email?\" or \"anything from Acme?\".",
       parameters: {
@@ -119,6 +120,7 @@ export function mailTools(google: GoogleAccounts, options: MailToolsOptions = {}
     },
     {
       name: "open_email",
+      ack: ["One moment.", "Let me open it."],
       description:
         "Opens one email (by the id check_email gave, like \"personal:18c2f…\"). Say what the user has chosen: if they haven't yet said whether they want it in full or summarised, you get its sender, subject and length to ask them; for a summary you get its text.",
       parameters: {
