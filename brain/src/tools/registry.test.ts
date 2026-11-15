@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ToolRegistry, type Tool } from "./registry.ts";
+import { allowNullOptionals, ToolRegistry, type Tool } from "./registry.ts";
 
 const ctx = { signal: new AbortController().signal };
 
@@ -23,8 +23,30 @@ const broken: Tool = {
 test("describes tools in the chat API format", () => {
   const registry = new ToolRegistry().register(echo);
   assert.deepEqual(registry.definitions(), [
-    { type: "function", function: { name: "echo", description: "Repeats text.", parameters: echo.parameters } },
+    {
+      type: "function",
+      function: { name: "echo", description: "Repeats text.", parameters: { type: "object", properties: { text: { type: ["string", "null"] } } } },
+    },
   ]);
+});
+
+test("optional arguments may be null; required ones may not", () => {
+  const schema = allowNullOptionals({
+    type: "object",
+    properties: { id: { type: "string" }, sort: { type: "string", enum: ["a", "b"] }, paths: { type: "array", items: { type: "string" } } },
+    required: ["id"],
+  });
+  assert.deepEqual(schema, {
+    type: "object",
+    properties: { id: { type: "string" }, sort: { type: ["string", "null"], enum: ["a", "b", null] }, paths: { type: ["array", "null"], items: { type: "string" } } },
+    required: ["id"],
+  });
+});
+
+test("offers only the tools asked for", () => {
+  const registry = new ToolRegistry().register(echo, broken);
+  assert.deepEqual(registry.definitions(new Set(["broken"])).map((d) => d.function.name), ["broken"]);
+  assert.equal(registry.definitions().length, 2);
 });
 
 test("runs a tool with parsed arguments", async () => {

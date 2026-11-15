@@ -12,6 +12,11 @@ export interface ToolContext {
   /** Announces a file the tool produced, e.g. a report or document. */
   publish?: (artifact: Artifact) => void;
   /**
+   * Leaves a short note in the conversation for later turns, e.g. the ids of
+   * the emails just listed (tool results themselves aren't kept).
+   */
+  keep?: (note: string) => void;
+  /**
    * Asks the user before doing something that changes the PC. Resolves true
    * only on an explicit yes; silence, a timeout or a cancel all mean no.
    */
@@ -50,11 +55,18 @@ export class ToolRegistry {
     return this;
   }
 
-  definitions(): ToolDefinition[] {
-    return [...this.tools.values()].map((t) => ({
-      type: "function",
-      function: { name: t.name, description: t.description, parameters: t.parameters },
-    }));
+  /** Definitions for the model; `only` limits them to the tools a request needs. */
+  definitions(only?: Set<string>): ToolDefinition[] {
+    return [...this.tools.values()]
+      .filter((t) => !only || only.has(t.name))
+      .map((t) => ({
+        type: "function",
+        function: { name: t.name, description: t.description, parameters: allowNullOptionals(t.parameters) },
+      }));
+  }
+
+  has(name: string): boolean {
+    return this.tools.has(name);
   }
 
   /**
@@ -79,4 +91,26 @@ export class ToolRegistry {
       return `Error: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
+}
+
+type Schema = { type?: string | string[]; enum?: unknown[]; properties?: Record<string, Schema>; required?: string[] };
+
+/**
+ * Models often send null for an optional argument they don't use, and Groq
+ * rejects the whole call if the schema doesn't allow it. Tools already treat
+ * null like a missing value, so optional properties accept it.
+ */
+export function allowNullOptionals(parameters: object): object {
+  const schema = parameters as Schema;
+  if (!schema.properties) return parameters;
+  const required = new Set(schema.required ?? []);
+  const properties: Record<string, Schema> = {};
+  for (const [name, prop] of Object.entries(schema.properties)) {
+    if (required.has(name) || typeof prop.type !== "string") {
+      properties[name] = prop;
+      continue;
+    }
+    properties[name] = { ...prop, type: [prop.type, "null"], ...(prop.enum ? { enum: [...prop.enum, null] } : {}) };
+  }
+  return { ...schema, properties };
 }
