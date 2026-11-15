@@ -37,8 +37,26 @@ export function safeResolve(root: string, urlPath: string): string | null {
 /** `prefix` → folder. "/" serves the UI; others expose reports and documents. */
 export type Mounts = Record<string, string>;
 
-/** Read-only JSON endpoints: exact path → handler given the query string. */
-export type Api = Record<string, (query: URLSearchParams) => unknown>;
+/** A handler's answer when it isn't JSON: a small HTML page… */
+export class HtmlPage {
+  readonly html: string;
+  readonly status: number;
+  constructor(html: string, status = 200) {
+    this.html = html;
+    this.status = status;
+  }
+}
+
+/** …or a redirect elsewhere (used to send the browser to Google's sign-in). */
+export class Redirect {
+  readonly location: string;
+  constructor(location: string) {
+    this.location = location;
+  }
+}
+
+/** GET endpoints: exact path → handler given the query string. Plain values are sent as JSON. */
+export type Api = Record<string, (query: URLSearchParams) => unknown | Promise<unknown>>;
 
 export function createHttpServer(mounts: Mounts, api: Api = {}): Server {
   const prefixes = Object.keys(mounts).sort((a, b) => b.length - a.length);
@@ -54,8 +72,18 @@ async function serve(req: IncomingMessage, res: ServerResponse, mounts: Mounts, 
   const path = url.pathname;
   const handler = Object.hasOwn(api, path) ? api[path] : undefined;
   if (handler) {
-    const body = JSON.stringify(handler(url.searchParams));
-    res.writeHead(200, { "Content-Type": TYPES[".json"], "Cache-Control": "no-store" });
+    let out: unknown;
+    try {
+      out = await handler(url.searchParams);
+    } catch (err) {
+      out = new HtmlPage(`<p>${escapeHtml(err instanceof Error ? err.message : String(err))}</p>`, 500);
+    }
+    if (out instanceof Redirect) {
+      res.writeHead(302, { Location: out.location, "Cache-Control": "no-store" }).end();
+      return;
+    }
+    const [status, type, body] = out instanceof HtmlPage ? [out.status, TYPES[".html"], out.html] : [200, TYPES[".json"], JSON.stringify(out)];
+    res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store" });
     res.end(req.method === "HEAD" ? undefined : body);
     return;
   }
@@ -87,4 +115,8 @@ async function serve(req: IncomingMessage, res: ServerResponse, mounts: Mounts, 
   });
   if (req.method === "HEAD") res.end();
   else createReadStream(file).pipe(res);
+}
+
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }

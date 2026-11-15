@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { ActivityEntry } from "../activity.ts";
 import type { ApprovalRequest } from "../approvals.ts";
+import type { GoogleStatus } from "../google/accounts.ts";
 
 export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
 
@@ -44,6 +45,8 @@ export interface Snapshot {
   approvals: ApprovalRequest[];
   /** Latest actions that needed approval or were refused, newest first. */
   activity: ActivityEntry[];
+  /** Connected Google accounts (never their keys). */
+  google: GoogleStatus | null;
 }
 
 export type UiMessage =
@@ -57,13 +60,22 @@ export type UiMessage =
   | { type: "level"; mic: number; voice: number }
   | { type: "approval"; request: ApprovalRequest }
   | { type: "approval_done"; id: number; approved: boolean }
-  | { type: "activity"; entry: ActivityEntry };
+  | { type: "activity"; entry: ActivityEntry }
+  | { type: "google"; status: GoogleStatus }
+  /** The answer to one page's Google request, sent only to that page. */
+  | { type: "google_result"; ok: boolean; message: string };
 
 export interface UiEvents {
   say: [text: string];
   stop: [];
   approve: [id: number, approved: boolean];
+  googleClient: [fileText: string, reply: Reply];
+  googleRename: [email: string, label: string, reply: Reply];
+  googleDisconnect: [email: string, reply: Reply];
 }
+
+/** Answers the page that made a request: ok, with a message to show. */
+export type Reply = (ok: boolean, message: string) => void;
 
 const KEEP_CHAT = 30;
 const KEEP_TASKS = 8;
@@ -76,7 +88,7 @@ const KEEP_ACTIVITY = 8;
  */
 export class UiHub extends EventEmitter<UiEvents> {
   readonly wss = new WebSocketServer({ noServer: true });
-  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [] };
+  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [], google: null };
   private nextTaskId = 1;
 
   constructor() {
@@ -158,6 +170,11 @@ export class UiHub extends EventEmitter<UiEvents> {
     this.broadcast({ type: "activity", entry });
   }
 
+  setGoogle(status: GoogleStatus): void {
+    this.snapshot.google = status;
+    this.broadcast({ type: "google", status });
+  }
+
   setStats(stats: SystemStats): void {
     this.snapshot.stats = stats;
     this.broadcast({ type: "stats", stats });
@@ -170,8 +187,11 @@ export class UiHub extends EventEmitter<UiEvents> {
 
   private attach(ws: WebSocket): void {
     ws.send(JSON.stringify({ type: "snapshot", ...this.snapshot } satisfies UiMessage));
+    const reply: Reply = (ok, message) => {
+      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify({ type: "google_result", ok, message } satisfies UiMessage));
+    };
     ws.on("message", (data) => {
-      let message: { type?: string; text?: unknown; id?: unknown; approved?: unknown };
+      let message: { type?: string; text?: unknown; id?: unknown; approved?: unknown; email?: unknown; label?: unknown };
       try {
         message = JSON.parse(data.toString());
       } catch {
@@ -183,6 +203,12 @@ export class UiHub extends EventEmitter<UiEvents> {
         this.emit("stop");
       } else if (message.type === "approve" && typeof message.id === "number" && typeof message.approved === "boolean") {
         this.emit("approve", message.id, message.approved);
+      } else if (message.type === "google_client" && typeof message.text === "string" && message.text.length < 20_000) {
+        this.emit("googleClient", message.text, reply);
+      } else if (message.type === "google_rename" && typeof message.email === "string" && typeof message.label === "string") {
+        this.emit("googleRename", message.email, message.label, reply);
+      } else if (message.type === "google_disconnect" && typeof message.email === "string") {
+        this.emit("googleDisconnect", message.email, reply);
       }
     });
   }

@@ -113,6 +113,19 @@ deleting your main folders (Desktop, Documents, Downloads and so on) or
 Jarvis's own files, switching off Defender, the firewall or UAC, and reading
 saved passwords or credentials. The rules are in `brain/src/policy.ts`.
 
+### Google accounts (Gmail and Calendar)
+
+Open **Accounts** in the Command Center header. The first time, it walks you
+through a free, five-minute Google Cloud setup (a project, the Gmail and
+Calendar APIs, and a "Desktop app" client whose file you drop onto the
+page). After that, **Connect a Google account** opens Google's sign-in,
+where you pick any account, whichever Chrome profile the tab opens in.
+Connect as many accounts as you like and give each a short name
+("personal", "work"). You can also say "connect my Gmail".
+
+Keys stay in `data/google/` on this PC. **Disconnect** deletes them and
+tells Google to cancel the access.
+
 To type to Jarvis instead of talking (handy for trying tools), run
 `npm run chat` in `brain/`. It uses the same memory and tools.
 

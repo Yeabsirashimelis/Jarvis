@@ -1,7 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { CoreServer } from "./server.ts";
-import { createAssistant } from "./setup.ts";
+import { googleRoutes } from "./google/pages.ts";
+import { createAssistant, createGoogle } from "./setup.ts";
+import { parseClientFile } from "./google/oauth.ts";
 import { createHttpServer } from "./web/http.ts";
 import { Presence } from "./web/presence.ts";
 import { watchStats } from "./web/stats.ts";
@@ -15,6 +17,10 @@ const core = new CoreServer();
 const hub = new UiHub();
 const presence = new Presence(hub, MOUNTS);
 
+const google = createGoogle(config);
+hub.setGoogle(google.status());
+google.on("changed", (status) => hub.setGoogle(status));
+
 const assistant = await createAssistant(config, {
   send: (message) => {
     core.send(message);
@@ -23,7 +29,7 @@ const assistant = await createAssistant(config, {
   onTool: (call) => presence.toolStarted(call),
   onArtifact: (artifact) => presence.artifact(artifact),
   currentTurn: () => core.currentTurn,
-});
+}, google);
 assistant.approvals.on("requested", (request) => presence.approvalRequested(request));
 assistant.approvals.on("resolved", (id, approved) => presence.approvalResolved(id, approved));
 assistant.approvals.on("blocked", (title, reason) => presence.blocked(title, reason));
@@ -53,6 +59,28 @@ hub.on("say", (text) => {
 });
 hub.on("stop", () => assistant.interrupt());
 hub.on("approve", (id, approved) => assistant.approvals.resolve(id, approved));
+hub.on("googleClient", (text, reply) => {
+  try {
+    google.setClient(parseClientFile(text));
+    reply(true, "Saved. Now connect an account.");
+  } catch (err) {
+    reply(false, (err as Error).message);
+  }
+});
+hub.on("googleRename", (email, label, reply) => {
+  try {
+    google.rename(email, label);
+    reply(true, `Renamed to "${label.trim()}".`);
+  } catch (err) {
+    reply(false, (err as Error).message);
+  }
+});
+hub.on("googleDisconnect", (email, reply) => {
+  google.disconnect(email).then(
+    () => reply(true, `Disconnected ${email}.`),
+    (err: Error) => reply(false, err.message),
+  );
+});
 const stopStats = watchStats((stats) => hub.setStats(stats));
 
 // One port serves the Command Center, its files, and both live connections:
@@ -66,6 +94,10 @@ const http = createHttpServer(
         before: Number(q.get("before")) || undefined,
         decidedOnly: q.get("decided") === "1",
       }),
+    ...googleRoutes(google, (email, label, isNew) => {
+      console.log(`google account ${isNew ? "connected" : "reconnected"}: ${email} (${label})`);
+      hub.feed(`Google account ${isNew ? "connected" : "reconnected"}: ${email} as “${label}”`, "done");
+    }),
   },
 );
 http.on("upgrade", (req, socket, head) => {
