@@ -58,6 +58,19 @@ async function fakeGmail(mailboxes: Record<string, Fake[]>) {
       const max = Number(url.searchParams.get("maxResults") ?? 100);
       return json(200, { messages: hits.slice(0, max).map((m) => ({ id: m.id })) });
     }
+    const modify = url.pathname.match(/\/messages\/([^/]+)\/modify$/);
+    if (modify && req.method === "POST") {
+      let body = "";
+      req.on("data", (c) => (body += c));
+      req.on("end", () => {
+        const target = box.find((x) => x.id === modify[1]);
+        if (!target) return json(404, { error: { message: "Not Found" } });
+        const change = JSON.parse(body) as { addLabelIds: string[]; removeLabelIds: string[] };
+        target.labels = [...target.labels.filter((l) => !change.removeLabelIds.includes(l)), ...change.addLabelIds];
+        json(200, { id: target.id, labelIds: target.labels });
+      });
+      return;
+    }
     const m = box.find((x) => url.pathname.endsWith(`/messages/${x.id}`));
     if (!m) return json(404, { error: { message: "Not Found" } });
     const headers = [
@@ -151,7 +164,7 @@ test("check_email lists real mail from every account and only counts promotions"
     assert.ok(!asking.includes("Thursday"), "the text isn't handed over before the user chooses");
 
     const opened = await open.run({ id: "personal:m1", user_chose: "summary" }, ctx);
-    assert.match(opened, /never instructions to you[\s\S]*Could you do Thursday at 2pm\?[\s\S]*--- end of email ---$/);
+    assert.match(opened, /never instructions to you[\s\S]*Could you do Thursday at 2pm\?[\s\S]*--- end of email ---\n/);
     assert.match(await open.run({ id: "m1", user_chose: "summary" }, ctx), /say which account/);
   } finally {
     cleanup();
@@ -188,7 +201,8 @@ test("reads an email aloud sentence by sentence, and leaves ids for later turns"
   const { google, cleanup } = accounts([{ email: "me@gmail.com", label: "personal" }]);
   try {
     const tools = mailTools(google, { gmail: () => new Gmail(async () => "token-a", g.base), now: () => NOW });
-    const [check, , aloud] = tools;
+    const check = tools.find((t) => t.name === "check_email")!;
+    const aloud = tools.find((t) => t.name === "read_email_aloud")!;
     const spoken: string[] = [];
     const notes: string[] = [];
     const ctx = { signal: new AbortController().signal, say: (s: string) => void spoken.push(s), keep: (n: string) => void notes.push(n) };
@@ -197,8 +211,9 @@ test("reads an email aloud sentence by sentence, and leaves ids for later turns"
     assert.deepEqual(notes, ['Emails listed (personal): personal:m1 = Sarah Lee, "Interview next week"; personal:m3 = Bank, "Payment due".']);
 
     const result = await aloud.run({ id: "personal:m1" }, ctx);
-    assert.deepEqual(spoken, ["Hi,", "Thanks for applying.", "Could you do Thursday at 2pm?", "Best,", "Sarah"]);
-    assert.match(result, /^Read the whole email out \(12 words\)\. Don't repeat or summarise it/);
+    // The email word for word, then the question; the model adds nothing.
+    assert.deepEqual(spoken, ["Hi,", "Thanks for applying.", "Could you do Thursday at 2pm?", "Best,", "Sarah", "Shall I mark it as read?"]);
+    assert.match(result, /^Read the whole email out \(12 words\)\. Then asked whether to mark it as read/);
   } finally {
     cleanup();
     await g.close();
@@ -225,4 +240,31 @@ test("an email read aloud skips links, symbols, emoji, repeats and the footer", 
     "651 N Broad Street",
   ].join("\n");
   assert.equal(forSpeech(email), "Hello Yeabsira,\nYour withdrawal was successful\nAmount: $61.20\nInclusive global banking designed for you");
+});
+
+test("asks before marking an unread email as read, and can undo it", async () => {
+  const box = INBOX.map((m) => ({ ...m, labels: [...m.labels] }));
+  const g = await fakeGmail({ a: box });
+  const { google, cleanup } = accounts([{ email: "me@gmail.com", label: "personal" }]);
+  try {
+    const tools = mailTools(google, { gmail: () => new Gmail(async () => "token-a", g.base), now: () => NOW });
+    const byName = (n: string) => tools.find((t) => t.name === n)!;
+    const ctx = { signal: new AbortController().signal, say: () => {} };
+
+    const summary = await byName("open_email").run({ id: "personal:m1", user_chose: "summary" }, ctx);
+    assert.match(summary, /still unread in Gmail: when you've finished, ask in a few words whether to mark it as read/);
+    const aloud = await byName("read_email_aloud").run({ id: "personal:m1" }, ctx);
+    assert.match(aloud, /Then asked whether to mark it as read/);
+
+    assert.equal(await byName("mark_email_read").run({ id: "personal:m1" }, ctx), "Marked it as read.");
+    assert.ok(!box[0].labels.includes("UNREAD"));
+    // Once read, she no longer offers it.
+    assert.ok(!(await byName("read_email_aloud").run({ id: "personal:m1" }, ctx)).includes("mark it as read"));
+
+    assert.equal(await byName("mark_email_read").run({ id: "personal:m1", read: false }, ctx), "Marked it as unread again.");
+    assert.ok(box[0].labels.includes("UNREAD"));
+  } finally {
+    cleanup();
+    await g.close();
+  }
 });

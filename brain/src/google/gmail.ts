@@ -54,8 +54,18 @@ export class Gmail {
     this.base = base;
   }
 
-  private async get<T>(path: string, signal?: AbortSignal): Promise<T> {
-    const res = await fetch(`${this.base}${path}`, { headers: { Authorization: `Bearer ${await this.token()}` }, signal });
+  /** Adds and removes labels on one message; "UNREAD" is how Gmail marks unread mail. */
+  async modify(id: string, change: { add?: string[]; remove?: string[] }, signal?: AbortSignal): Promise<void> {
+    await this.get(`/messages/${encodeURIComponent(id)}/modify`, signal, {
+      method: "POST",
+      body: JSON.stringify({ addLabelIds: change.add ?? [], removeLabelIds: change.remove ?? [] }),
+    });
+  }
+
+  private async get<T>(path: string, signal?: AbortSignal, init: { method?: string; body?: string } = {}): Promise<T> {
+    const headers: Record<string, string> = { Authorization: `Bearer ${await this.token()}` };
+    if (init.body) headers["Content-Type"] = "application/json";
+    const res = await fetch(`${this.base}${path}`, { ...init, headers, signal });
     if (!res.ok) {
       const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       throw new Error(`Gmail said ${res.status}: ${body.error?.message ?? res.statusText}`);

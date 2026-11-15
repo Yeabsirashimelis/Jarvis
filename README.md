@@ -35,6 +35,11 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   memory?": Jarvis writes a PowerShell command, shows it on the approval
   card and runs it only after you say yes. Commands run as you, never as
   administrator, and are stopped after a minute by default.
+- **Email** (Gmail, any number of accounts) — "any important emails?":
+  Jarvis checks every connected inbox, judges what matters (jobs, real
+  people, deadlines, bills, security alerts) and gives the gist. Before
+  reading one she says whether it's short or long and asks: full text or
+  summary. After reading an unread email she asks whether to mark it read.
 - **Remember** — facts, people, plans and preferences you mention are saved
   permanently and recalled by meaning ("that job thing"). Say "forget that"
   to remove something. Passwords, PINs and card numbers are never stored.

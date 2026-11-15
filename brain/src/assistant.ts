@@ -71,6 +71,8 @@ export class Assistant {
   private onArtifact?: AssistantDeps["onArtifact"];
   /** Estimated time (ms since epoch) when the speech sent so far ends. */
   private speakingUntil = 0;
+  /** The last sentence actually spoken this request (the reply text may include silenced parts). */
+  private lastSpoken = "";
   /** What Jarvis said recently, to recognise her own voice coming back. */
   private recentSpeech = new RecentSpeech();
 
@@ -195,7 +197,7 @@ export class Assistant {
 
       // Only a question invites an answer without the wake word; after a plain
       // reply, whatever the mic hears (a video, the TV) is not meant for her.
-      this.send({ type: "reply_end", turn: live.turn, ...(asksQuestion(reply) ? { listen: true } : {}) });
+      this.send({ type: "reply_end", turn: live.turn, ...(asksQuestion(this.lastSpoken) ? { listen: true } : {}) });
     } catch (err) {
       if (signal.aborted) return;
       turn = live.turn;
@@ -233,6 +235,7 @@ export class Assistant {
     const tools = this.tools.definitions(await this.toolsFor(request));
     const used: string[] = [];
     this.notes = [];
+    this.lastSpoken = "";
     let reply = "";
     let first = true;
     let silenced = false;
@@ -247,6 +250,7 @@ export class Assistant {
       const seconds = sentence.length / SPOKEN_CHARS_PER_SECOND + 0.3;
       this.speakingUntil = Math.max(Date.now(), this.speakingUntil) + seconds * 1000;
       this.recentSpeech.add(sentence);
+      this.lastSpoken = sentence;
       this.send({ type: "speak", turn: live.turn, text: sentence });
     };
     const untilQuiet = () => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, this.speakingUntil - Date.now())));
