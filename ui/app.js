@@ -1,8 +1,7 @@
-// Command Center: mirrors what Jarvis is doing, live, and lets you type to her.
+// Command Center: mirrors what Jarvis is doing, live, and lets you type or talk to her.
 
 import { Core } from "./core.js";
 import { Loudness } from "./loudness.js";
-import { outcome } from "./outcome.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -13,11 +12,22 @@ const STATE_LABELS = {
   speaking: "SPEAKING",
 };
 
-const view = { state: "idle", tasks: [], feed: [], coreConnected: false, online: false };
+const view = { state: "idle", tasks: [], coreConnected: false, online: false };
 const core = new Core($("core"));
 
 function time(iso) {
-  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** "just now", "12 min ago", "2h ago", "3 days ago". */
+function ago(iso) {
+  const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.round(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} ago`;
 }
 
 function el(tag, props = {}, children = []) {
@@ -41,14 +51,11 @@ function setState(state) {
 function renderStateLabel() {
   // While she waits on a decision, "standing by" would undersell it.
   const waiting = view.state === "idle" && $("approvals").children.length > 0;
-  $("state-label").textContent = waiting ? "AWAITING YOUR APPROVAL" : STATE_LABELS[view.state] ?? view.state.toUpperCase();
+  document.body.classList.toggle("awaiting", waiting);
+  $("state-label").textContent = waiting ? "AWAITING YOUR OK" : STATE_LABELS[view.state] ?? view.state.toUpperCase();
 }
 
-function addChat(line) {
-  const list = $("chat");
-  list.append(el("li", { className: line.role, textContent: line.text, title: time(line.at) }));
-  while (list.children.length > 30) list.firstChild.remove();
-  list.scrollTop = list.scrollHeight;
+function showLine(line) {
   $("caption").textContent = line.role === "user" ? `“${line.text}”` : line.text;
 }
 
@@ -63,49 +70,88 @@ function upsertTask(task) {
 }
 
 function renderTasks() {
-  const running = [...view.tasks].reverse().find((t) => t.status === "running");
-  $("working").hidden = !running;
-  if (running) {
-    $("working-label").textContent = running.label;
-    $("working-detail").textContent = running.detail ?? "In progress…";
-  }
-
-  const list = $("tasks");
-  const recent = view.tasks.filter((t) => t !== running).reverse();
-  list.replaceChildren(
+  const recent = [...view.tasks].reverse().slice(0, 5);
+  $("tasks").replaceChildren(
     ...(recent.length
-      ? recent.map((t) =>
-          el("li", {}, [
-            el("span", { className: "label", textContent: t.label, title: t.detail ?? t.label }),
-            el("span", {
-              className: t.status,
-              textContent: t.status === "done" ? "Done" : t.status === "failed" ? "Failed" : time(t.startedAt),
-            }),
-          ]),
-        )
-      : [el("li", { className: "empty", textContent: "Nothing yet. Ask Jarvis to do something." })]),
+      ? recent.map((t) => {
+          const status = t.status === "done" ? "100%" : t.status === "failed" ? "Failed" : "Working…";
+          return el("div", { className: `task-row ${t.status}`, title: t.detail ?? t.label }, [
+            el("span", { className: "task-check", textContent: t.status === "done" ? "✓" : t.status === "failed" ? "!" : "", ariaHidden: "true" }),
+            el("div", { className: "task-main" }, [
+              el("div", { className: "task-label" }, [el("span", { textContent: t.label }), el("small", { textContent: status })]),
+              el("div", { className: "progress-track" }, [el("i")]),
+            ]),
+          ]);
+        })
+      : [el("p", { className: "muted-note", textContent: "Nothing yet. Ask Jarvis to do something." })]),
   );
 }
 
 // --- Feed ---------------------------------------------------------------------
 
+const MAX_FEED = 12;
+
 function addFeed(item, prepend = true) {
   const list = $("feed");
-  // A newer line about the same thing (one account, say) replaces the old one.
-  if (item.key) {
-    view.feed = view.feed.filter((f) => f.key !== item.key);
-    for (const old of list.querySelectorAll("li[data-key]")) if (old.dataset.key === item.key) old.remove();
-  }
-  view.feed = prepend ? [item, ...view.feed].slice(0, 20) : view.feed;
   list.querySelector(".empty")?.remove();
+  // A newer line about the same thing (one account, say) replaces the old one.
+  if (item.key) for (const old of list.querySelectorAll("li[data-key]")) if (old.dataset.key === item.key) old.remove();
   const text = item.link
     ? el("span", {}, [item.text, " · ", el("a", { href: item.link, target: "_blank", rel: "noopener", textContent: "Open" })])
     : el("span", { textContent: item.text });
-  const row = el("li", { className: item.kind }, [text, el("time", { textContent: time(item.at) })]);
+  const row = el("li", { className: `feed-row ${item.kind}` }, [el("time", { textContent: time(item.at) }), el("i", { className: "feed-icon" }), text]);
   if (item.key) row.dataset.key = item.key;
   if (prepend) list.prepend(row);
   else list.append(row);
-  while (list.children.length > 20) list.lastChild.remove();
+  while (list.children.length > MAX_FEED) list.lastChild.remove();
+}
+
+function emptyFeed() {
+  $("feed").replaceChildren(el("li", { className: "empty", textContent: "Reports, documents and alerts appear here." }));
+}
+
+// --- Today: mail --------------------------------------------------------------
+
+function renderMail(mail) {
+  const badge = $("mail-badge");
+  if (!mail) {
+    $("mail-number").textContent = "–";
+    $("mail-caption").textContent = "Connect Gmail in Accounts";
+    $("mail-count").href = "/accounts.html";
+    badge.hidden = true;
+    return;
+  }
+  $("mail-number").textContent = String(mail.unread);
+  $("mail-caption").textContent = mail.unread === 1 ? "Unread mail" : "Unread mails";
+  $("mail-count").href = "https://mail.google.com/";
+  $("mail-count").title = `Unread mail worth a look, last 14 days, ${mail.accounts} account${mail.accounts === 1 ? "" : "s"}`;
+  badge.hidden = mail.unread === 0;
+  badge.textContent = mail.unread > 99 ? "99+" : String(mail.unread);
+}
+
+// --- Last report --------------------------------------------------------------
+
+function renderReport(report) {
+  const link = $("report-link");
+  if (!report) {
+    link.hidden = true;
+    $("report").replaceChildren(el("p", { className: "muted-note", textContent: "No research yet. Ask Jarvis to research anything." }));
+    return;
+  }
+  link.hidden = false;
+  link.href = `/files/reports/${encodeURIComponent(report.file)}`;
+  const when = new Date(report.at);
+  const stamp = `${when.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}, ${when.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  $("report").replaceChildren(
+    el("div", { className: "report-status" }, [
+      el("span", { textContent: "✓", ariaHidden: "true" }),
+      el("div", {}, [
+        el("strong", { textContent: report.title }),
+        el("p", { textContent: report.verdict }),
+        el("small", { textContent: `Generated ${ago(report.at)} · ${stamp} · ${report.sources} source${report.sources === 1 ? "" : "s"}` }),
+      ]),
+    ]),
+  );
 }
 
 // --- Approvals ----------------------------------------------------------------
@@ -121,15 +167,15 @@ function addApproval(request) {
   const remaining = Math.max(0, APPROVAL_MS - (Date.now() - Date.parse(request.createdAt)));
   const fill = el("span");
   fill.animate([{ transform: `scaleX(${remaining / APPROVAL_MS})` }, { transform: "scaleX(0)" }], { duration: remaining, fill: "forwards" });
-  const card = el("article", { className: "panel approval" }, [
-    el("h2", { textContent: "NEEDS YOUR OK" }),
-    el("div", { className: "approval-title", textContent: request.title }),
-    ...(request.detail ? [el("div", { className: "approval-detail", textContent: request.detail })] : []),
+  const card = el("section", { className: "approval-card" }, [
+    el("header", {}, [el("span", { className: "warning-icon", textContent: "!", ariaHidden: "true" }), el("strong", { textContent: "NEEDS YOUR OK" }), el("span", { className: "hazard-stripes", ariaHidden: "true" })]),
+    el("p", { className: "approval-title", textContent: request.title }),
+    ...(request.detail ? [el("p", { className: "approval-detail", textContent: request.detail })] : []),
     ...(request.command ? [el("pre", { textContent: request.command })] : []),
     el("div", { className: "countdown" }, [fill]),
     el("div", { className: "approval-actions" }, [
-      el("button", { type: "button", className: "approve", textContent: "Approve", onclick: () => answer(true) }),
-      el("button", { type: "button", className: "cancel", textContent: "Cancel", onclick: () => answer(false) }),
+      el("button", { type: "button", className: "approve", textContent: "✓  Approve", onclick: () => answer(true) }),
+      el("button", { type: "button", className: "cancel", textContent: "×  Cancel", onclick: () => answer(false) }),
     ]),
     el("p", { className: "hint", textContent: "Or just say “yes” or “cancel”." }),
   ]);
@@ -151,90 +197,44 @@ function removeApproval(id) {
   renderNeedsOk();
 }
 
-// --- PC actions ------------------------------------------------------------------
-
-/** Recent actions that needed approval or were refused, newest first. */
-let actions = [];
-
-function upsertAction(entry) {
-  if (!entry.decision) return;
-  actions = [entry, ...actions.filter((e) => e.id !== entry.id)].sort((a, b) => b.id - a.id).slice(0, 8);
-  renderActions();
-}
-
-function renderActions() {
-  $("actions").replaceChildren(
-    ...(actions.length
-      ? actions.map((e) => {
-          const [label, kind] = outcome(e);
-          const hint = [e.command, e.reason && `Refused: ${e.reason}`, e.result].filter(Boolean).join("\n");
-          return el("li", { title: hint }, [
-            el("span", { className: "what", textContent: e.title ?? e.tool }),
-            el("span", { className: `badge ${kind}`, textContent: label }),
-            el("time", { textContent: time(e.at) }),
-          ]);
-        })
-      : [el("li", { className: "empty", textContent: "Changes to your PC, and what you decided, show up here." })]),
-  );
-}
+// --- Voice wave ------------------------------------------------------------------
 
 // Each voice is scaled against its own recent peak.
 const loudness = { mic: new Loudness(), voice: new Loudness() };
 
-// --- Voice bars ------------------------------------------------------------------
-
-/** A row of bars that scroll the recent loudness past, newest in the middle. */
+/** 31 bars: the newest loudness in the middle, older values spreading outward. */
 const wave = {
-  bars: Array.from({ length: 13 }, () => $("wave").appendChild(document.createElement("span"))),
-  history: new Array(7).fill(0),
+  bars: Array.from({ length: 31 }, () => $("wave").appendChild(document.createElement("i"))),
+  history: new Array(16).fill(0),
   push(value) {
-    const v = Math.min(1, Math.max(0, value));
-    this.history = [v, ...this.history].slice(0, 7);
-    // Mirror the history out from the centre bar.
+    this.history = [Math.min(1, Math.max(0, value)), ...this.history].slice(0, 16);
+    const now = performance.now();
     this.bars.forEach((bar, i) => {
-      const age = Math.abs(i - 6);
-      const jitter = 0.75 + 0.25 * Math.sin(i * 2.3 + performance.now() / 90);
-      bar.style.transform = `scaleY(${Math.max(0.12, (this.history[age] ?? 0) * jitter)})`;
+      const age = Math.abs(i - 15);
+      const shape = 0.7 + 0.3 * Math.sin(i * 1.9 + now / 110);
+      bar.style.transform = `scaleY(${Math.max(0.1, (this.history[age] ?? 0) * shape)})`;
     });
   },
 };
 
 // --- System gauges --------------------------------------------------------------
 
-const CIRCUMFERENCE = 2 * Math.PI * 14;
-
-function gauge(label, percent, hotAt) {
-  const svgNs = "http://www.w3.org/2000/svg";
-  const svg = document.createElementNS(svgNs, "svg");
-  svg.setAttribute("viewBox", "0 0 36 36");
-  svg.setAttribute("aria-hidden", "true");
-  const track = document.createElementNS(svgNs, "circle");
-  const value = document.createElementNS(svgNs, "circle");
-  for (const c of [track, value]) {
-    c.setAttribute("cx", "18");
-    c.setAttribute("cy", "18");
-    c.setAttribute("r", "14");
-  }
-  track.setAttribute("class", "track");
-  value.setAttribute("class", "value");
-  value.setAttribute("stroke-dasharray", `${(percent / 100) * CIRCUMFERENCE} ${CIRCUMFERENCE}`);
-  const text = document.createElementNS(svgNs, "text");
-  text.setAttribute("x", "18");
-  text.setAttribute("y", "21");
-  text.textContent = `${percent}%`;
-  svg.append(track, value, text);
-  return el("div", { className: `gauge${percent >= hotAt ? " hot" : ""}`, title: `${label}: ${percent}%` }, [
-    svg,
+function gauge(label, percent, color) {
+  const item = el("div", { className: "gauge-item", title: `${label}: ${percent}%` }, [
+    el("div", { className: `gauge ${percent >= 90 ? "hot" : color}` }, [el("div", { className: "gauge-inner", textContent: `${percent}%` })]),
     el("span", { textContent: label }),
   ]);
+  // Set after insertion so the ring animates to its value.
+  requestAnimationFrame(() => item.firstChild.style.setProperty("--value", `${percent * 3.6}deg`));
+  return item;
 }
 
 function renderStats(stats) {
   if (!stats) return;
   $("gauges").replaceChildren(
-    gauge("CPU", stats.cpu, 90),
-    gauge("RAM", stats.ram, 90),
-    ...stats.disks.map((d) => gauge(`Disk ${d.name}`, d.used, 90)),
+    gauge("CPU", stats.cpu, "cyan"),
+    gauge("RAM", stats.ram, "violet"),
+    ...stats.disks.map((d) => gauge(`Disk ${d.name}`, d.used, "mint")),
   );
 }
 
@@ -242,23 +242,34 @@ function renderStats(stats) {
 
 function renderLink() {
   const pill = $("link-status");
-  pill.classList.remove("online", "partial", "offline");
-  document.body.classList.toggle("offline", !view.online);
+  const side = $("sidebar-status");
+  pill.classList.remove("partial", "offline");
+  side.classList.toggle("offline", !view.online);
   core.setOffline(!view.online);
+  $("mic").disabled = !view.online || !view.coreConnected;
   if (!view.online) {
     pill.classList.add("offline");
-    $("link-text").textContent = "Brain offline · reconnecting";
+    $("link-text").textContent = "Brain offline";
+    $("sidebar-status-text").textContent = "Offline";
+    $("mic").title = "Jarvis's brain isn't running";
   } else if (!view.coreConnected) {
     pill.classList.add("partial");
-    $("link-text").textContent = "Online · voice off (core not running)";
+    $("link-text").textContent = "Online · voice off";
+    $("sidebar-status-text").textContent = "Voice off";
+    $("mic").title = "Voice is off: start the core to talk";
   } else {
-    pill.classList.add("online");
     $("link-text").textContent = "Online";
+    $("sidebar-status-text").textContent = "Online";
+    $("mic").title = "Start listening";
   }
 }
 
 let socket = null;
 let retry = 1000;
+
+function send(message) {
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message));
+}
 
 function connect() {
   socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ui`);
@@ -275,19 +286,16 @@ function connect() {
       case "snapshot":
         view.coreConnected = m.coreConnected;
         view.tasks = m.tasks;
-        view.feed = [];
-        $("chat").replaceChildren();
-        $("feed").replaceChildren(el("li", { className: "empty", textContent: "Reports, documents and alerts appear here." }));
-        m.chat.forEach(addChat);
+        emptyFeed();
+        [...m.feed].reverse().forEach((item) => addFeed(item));
+        if (m.chat.length) showLine(m.chat.at(-1));
         $("approvals").replaceChildren();
         m.approvals.forEach(addApproval);
         renderNeedsOk();
-        renderStateLabel();
-        actions = m.activity;
-        renderActions();
-        [...m.feed].reverse().forEach((item) => addFeed(item));
         renderTasks();
         renderStats(m.stats);
+        renderMail(m.mail);
+        renderReport(m.report);
         setState(m.state);
         renderLink();
         break;
@@ -299,7 +307,7 @@ function connect() {
         renderLink();
         break;
       case "chat":
-        addChat(m.line);
+        showLine(m.line);
         break;
       case "task":
         upsertTask(m.task);
@@ -310,23 +318,25 @@ function connect() {
       case "stats":
         renderStats(m.stats);
         break;
+      case "mail":
+        renderMail(m.mail);
+        break;
+      case "report":
+        renderReport(m.report);
+        break;
       case "approval":
         addApproval(m.request);
         break;
       case "approval_done":
         removeApproval(m.id);
         break;
-      case "activity":
-        upsertAction(m.entry);
-        break;
-      case "level":
+      case "level": {
         // Her voice while she speaks, yours while she listens.
-        {
-          const level = Math.max(loudness.mic.level(m.mic), loudness.voice.level(m.voice));
-          core.setLevel(level);
-          wave.push(level);
-        }
+        const level = Math.max(loudness.mic.level(m.mic), loudness.voice.level(m.voice));
+        core.setLevel(level);
+        wave.push(level);
         break;
+      }
     }
   };
 
@@ -345,22 +355,22 @@ $("talk-form").addEventListener("submit", (event) => {
   const input = $("talk-input");
   const text = input.value.trim();
   if (!text || socket?.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify({ type: "say", text }));
+  send({ type: "say", text });
   input.value = "";
 });
-
-$("stop").addEventListener("click", () => {
-  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "stop" }));
-});
+$("stop").addEventListener("click", () => send({ type: "stop" }));
+$("mic").addEventListener("click", () => send({ type: "listen" }));
 
 function tick() {
   const now = new Date();
-  $("clock").textContent = `${now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${now
-    .toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" })
-    .toUpperCase()}`;
+  $("clock-time").textContent = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  $("clock-date").textContent = now.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
 tick();
 setInterval(tick, 10_000);
+renderTasks();
+renderReport(null);
+emptyFeed();
 renderLink();
 connect();

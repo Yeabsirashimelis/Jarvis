@@ -3,74 +3,138 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>Jarvis · Command Center</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
-<body class="state-idle">
-<header class="top">
-  <div class="brand">
-    <svg class="mark" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 3"/><circle cx="14" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="14" cy="14" r="2" fill="currentColor"/></svg>
-    <span class="name">JARVIS</span>
-    <span class="sub">COMMAND CENTER</span>
+<body class="dashboard state-idle">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-tasks" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m8 12 3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.8v2.6M12 18.6v2.6M21.2 12h-2.6M5.4 12H2.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8M18.5 18.5l-1.8-1.8M7.3 7.3 5.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-report" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-feed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m7 9 3 3-3 3M12.5 15H17" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="wordmark">
+    <div class="wordmark-main">JARVIS</div>
+    <div class="wordmark-sub">COMMAND CENTER</div>
   </div>
-  <div class="clock" id="clock">--:--</div>
-  <div class="links">
-    <span class="pill needs-ok" id="needs-ok" hidden><span class="dot"></span><span id="needs-ok-text"></span></span>
-    <a class="pill nav" href="/accounts.html" target="_blank" rel="noopener">Accounts</a>
-    <span class="pill" id="link-status"><span class="dot"></span><span id="link-text">Connecting…</span></span>
+  <div class="top-divider" aria-hidden="true"></div>
+  <div class="clock-block"><strong id="clock-time">--:--</strong><span id="clock-date"></span></div>
+  <div class="top-right">
+    <span class="pill needs-ok" id="needs-ok" hidden><i></i><span id="needs-ok-text"></span></span>
+    <span class="pill status" id="link-status"><i></i><span id="link-text">Connecting…</span></span>
+    <a class="icon-button" href="/accounts.html" target="_blank" rel="noopener" title="Accounts" aria-label="Accounts"><svg><use href="#i-settings"/></svg></a>
   </div>
 </header>
 
-<main class="grid">
-  <section class="column left" aria-label="Tasks">
-    <article class="panel working" id="working" hidden>
-      <h2>WORKING ON</h2>
-      <div class="working-label" id="working-label"></div>
-      <div class="bar"><span></span></div>
-      <div class="working-detail" id="working-detail"></div>
-    </article>
-    <article class="panel">
-      <h2>RECENT TASKS</h2>
-      <ul class="tasks" id="tasks"><li class="empty">Nothing yet. Ask Jarvis to do something.</li></ul>
-    </article>
+<nav class="sidebar" aria-label="Main navigation">
+  <a class="nav-item active" href="/" aria-current="page"><svg><use href="#i-home"/></svg>Home</a>
+  <a class="nav-item" href="/activity.html" target="_blank" rel="noopener"><svg><use href="#i-tasks"/></svg>Activity</a>
+  <a class="nav-item" href="https://mail.google.com/" target="_blank" rel="noopener"><svg><use href="#i-mail"/></svg>Mail<b id="mail-badge" hidden></b></a>
+  <a class="nav-item" href="/accounts.html" target="_blank" rel="noopener"><svg><use href="#i-settings"/></svg>Accounts</a>
+  <div class="sidebar-status" id="sidebar-status"><i></i><span id="sidebar-status-text">Online</span><small>Always here to help.</small></div>
+</nav>
+
+<main class="board">
+  <section class="column left" aria-label="Tasks and today">
+    <section class="hud-panel">
+      <header class="panel-heading">
+        <div class="panel-title"><svg class="panel-icon"><use href="#i-tasks"/></svg>TASKS</div>
+        <a class="text-action" href="/activity.html" target="_blank" rel="noopener">View all <span aria-hidden="true">→</span></a>
+      </header>
+      <div class="task-list" id="tasks"></div>
+    </section>
+
+    <section class="hud-panel">
+      <header class="panel-heading">
+        <div class="panel-title"><svg class="panel-icon"><use href="#i-calendar"/></svg>TODAY</div>
+      </header>
+      <div class="today-content">
+        <div class="event-list" id="events">
+          <p class="muted-note">Calendar events will show here once Jarvis reads your Google Calendar.</p>
+        </div>
+        <a class="mail-count" id="mail-count" href="https://mail.google.com/" target="_blank" rel="noopener" title="Open Gmail">
+          <svg><use href="#i-mail"/></svg><strong id="mail-number">–</strong><small id="mail-caption">Unread mails</small>
+        </a>
+      </div>
+    </section>
+
+    <section class="hud-panel report-panel">
+      <header class="panel-heading">
+        <div class="panel-title"><svg class="panel-icon"><use href="#i-report"/></svg>LAST REPORT</div>
+        <a class="text-action" id="report-link" target="_blank" rel="noopener" hidden>Open report <span aria-hidden="true">→</span></a>
+      </header>
+      <div id="report"></div>
+    </section>
   </section>
 
   <section class="center" aria-label="Jarvis">
-    <canvas class="core" id="core" role="img" aria-label="Jarvis core"></canvas>
-    <div class="state-label" id="state-label">STANDING BY</div>
-    <div class="caption" id="caption">Say “Hey Jarvis”, or type below.</div>
-    <div class="wave" id="wave" aria-hidden="true"></div>
-    <ol class="chat" id="chat" aria-label="Conversation" aria-live="polite"></ol>
+    <div class="core-stage" id="core" role="img" aria-label="Jarvis core">
+      <div class="core-glow"></div>
+      <div class="core-halo"></div>
+      <div class="core-sphere">
+        <div class="sphere-grid"></div>
+        <div class="sphere-ring ring-a"></div>
+        <div class="sphere-ring ring-b"></div>
+        <div class="sphere-ring ring-c"></div>
+        <div class="core-lens"><span></span></div>
+      </div>
+      <div class="core-orbit orbit-one"></div>
+      <div class="core-orbit orbit-two"></div>
+      <div class="core-orbit orbit-three"></div>
+      <div class="core-beam"></div>
+      <div class="core-platform"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="state-tag" id="state-label">STANDING BY</div>
+    <p class="transcript" id="caption">Say “Hey Jarvis”, or type below.</p>
+    <div class="voice-wave" id="wave" aria-hidden="true"></div>
   </section>
 
-  <section class="column right" aria-label="Status">
-    <div id="approvals" class="approvals" aria-live="assertive"></div>
-    <article class="panel">
-      <h2>LIVE FEED</h2>
-      <ul class="feed" id="feed"><li class="empty">Reports, documents and alerts appear here.</li></ul>
-    </article>
-    <article class="panel">
-      <h2 class="with-link">PC ACTIONS <a href="/activity.html" target="_blank" rel="noopener">Full log</a></h2>
-      <ul class="actions" id="actions"><li class="empty">Changes to your PC, and what you decided, show up here.</li></ul>
-    </article>
-    <article class="panel">
-      <h2>SYSTEM</h2>
+  <section class="column right" aria-label="Approvals, feed and system">
+    <div class="approvals" id="approvals" aria-live="assertive"></div>
+
+    <section class="hud-panel feed-panel">
+      <header class="panel-heading">
+        <div class="panel-title"><svg class="panel-icon"><use href="#i-feed"/></svg>LIVE FEED</div>
+        <span class="live-dot" aria-hidden="true"></span>
+      </header>
+      <ul class="feed-list" id="feed"></ul>
+    </section>
+
+    <section class="hud-panel system-panel">
+      <header class="panel-heading">
+        <div class="panel-title"><svg class="panel-icon"><use href="#i-chip"/></svg>SYSTEM</div>
+      </header>
       <div class="gauges" id="gauges"></div>
-    </article>
+    </section>
   </section>
 </main>
 
-<footer class="talk">
-  <form id="talk-form" class="talk-bar">
+<footer class="bottom-bar">
+  <div class="footer-meta"><i></i>JARVIS <span>•</span> PERSONAL AI ASSISTANT</div>
+  <form class="command-input" id="talk-form">
+    <svg class="command-icon" aria-hidden="true"><use href="#i-terminal"/></svg>
     <label for="talk-input" class="visually-hidden">Type to Jarvis</label>
-    <input id="talk-input" autocomplete="off" placeholder="Type to Jarvis…">
-    <button type="button" id="stop" class="ghost" aria-label="Stop Jarvis">Stop</button>
-    <button type="submit" class="send" aria-label="Send">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    </button>
+    <input id="talk-input" autocomplete="off" placeholder="Say ‘Hey Jarvis’, or type here…">
+    <button type="submit" class="round send" aria-label="Send" title="Send"><svg><use href="#i-send"/></svg></button>
+    <button type="button" class="round stop" id="stop" aria-label="Stop Jarvis" title="Stop"><svg><use href="#i-stop"/></svg></button>
+    <button type="button" class="round mic" id="mic" aria-label="Start listening" title="Start listening"><svg><use href="#i-mic"/></svg></button>
   </form>
+  <div class="footer-tag">INTELLIGENCE&nbsp; • &nbsp;PRODUCTIVITY&nbsp; • &nbsp;CONTROL</div>
 </footer>
 
 <script type="module" src="app.js"></script>
