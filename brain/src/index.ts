@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { CoreServer } from "./server.ts";
 import { googleRoutes } from "./google/pages.ts";
+import { newestReport, watchMail } from "./web/panels.ts";
 import { createAssistant, createGoogle } from "./setup.ts";
 import { parseClientFile } from "./google/oauth.ts";
 import { createHttpServer } from "./web/http.ts";
@@ -27,7 +28,10 @@ const assistant = await createAssistant(config, {
     presence.sent(message);
   },
   onTool: (call) => presence.toolStarted(call),
-  onArtifact: (artifact) => presence.artifact(artifact),
+  onArtifact: (artifact) => {
+    presence.artifact(artifact);
+    if (artifact.kind === "report") showReport();
+  },
   currentTurn: () => core.currentTurn,
 }, google);
 assistant.approvals.on("requested", (request) => presence.approvalRequested(request));
@@ -58,6 +62,10 @@ hub.on("say", (text) => {
   void assistant.handleText(core.currentTurn, text);
 });
 hub.on("stop", () => assistant.interrupt());
+hub.on("listen", () => core.send({ type: "listen" }));
+const stopMail = watchMail(google, (mail) => hub.setMail(mail));
+const showReport = () => void newestReport(config.reportsDir).then((report) => hub.setReport(report));
+showReport();
 hub.on("approve", (id, approved) => assistant.approvals.resolve(id, approved));
 hub.on("googleClient", (text, reply) => {
   try {
@@ -115,6 +123,7 @@ http.listen(config.port, config.host, () => {
 
 const shutdown = () => {
   stopStats();
+  stopMail();
   hub.close();
   http.close();
   process.exit(0);

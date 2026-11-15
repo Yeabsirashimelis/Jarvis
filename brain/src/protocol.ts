@@ -15,6 +15,8 @@ export type BrainMessage =
   /** `listen`: Jarvis asked something, so the core should hear the answer without the wake word. */
   | { type: "reply_end"; turn: number; listen?: true }
   | { type: "stop" }
+  /** Start listening now, as if the wake word was heard (the Command Center's mic button). */
+  | { type: "listen" }
   | { type: "error"; message: string };
 
 export const PROTOCOL_VERSION = 1;

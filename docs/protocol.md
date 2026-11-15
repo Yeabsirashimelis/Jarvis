@@ -30,6 +30,7 @@ little-endian**. The core resamples and downmixes before sending.
 | `speak` | `turn`, `text` | One sentence to synthesize and play. Sent incrementally while the reply streams. |
 | `reply_end` | `turn`, `listen` (optional) | No more `speak` messages for this turn. `listen: true` means Jarvis asked a question, so the core listens for the answer without the wake word once she has finished speaking. |
 | `stop` | — | Drop queued speech and stop playback now. |
+| `listen` | — | Start listening now, as if the wake word was heard. Sent when the Command Center's mic button is pressed. |
 | `error` | `message` | Something failed; core shows it to the user. |
 
 ## Example turn

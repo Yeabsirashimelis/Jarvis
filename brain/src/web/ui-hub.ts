@@ -3,6 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { ActivityEntry } from "../activity.ts";
 import type { ApprovalRequest } from "../approvals.ts";
 import type { GoogleStatus } from "../google/accounts.ts";
+import type { MailSummary, ReportSummary } from "./panels.ts";
 
 export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
 
@@ -49,6 +50,10 @@ export interface Snapshot {
   activity: ActivityEntry[];
   /** Connected Google accounts (never their keys). */
   google: GoogleStatus | null;
+  /** Unread mail worth a look, for the TODAY panel. */
+  mail: MailSummary | null;
+  /** The newest research report, for the LAST REPORT panel. */
+  report: ReportSummary | null;
 }
 
 export type UiMessage =
@@ -64,12 +69,16 @@ export type UiMessage =
   | { type: "approval_done"; id: number; approved: boolean }
   | { type: "activity"; entry: ActivityEntry }
   | { type: "google"; status: GoogleStatus }
+  | { type: "mail"; mail: MailSummary | null }
+  | { type: "report"; report: ReportSummary | null }
   /** The answer to one page's Google request, sent only to that page. */
   | { type: "google_result"; ok: boolean; message: string };
 
 export interface UiEvents {
   say: [text: string];
   stop: [];
+  /** The mic button: start listening without the wake word. */
+  listen: [];
   approve: [id: number, approved: boolean];
   googleClient: [fileText: string, reply: Reply];
   googleRename: [email: string, label: string, reply: Reply];
@@ -90,7 +99,7 @@ const KEEP_ACTIVITY = 8;
  */
 export class UiHub extends EventEmitter<UiEvents> {
   readonly wss = new WebSocketServer({ noServer: true });
-  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [], google: null };
+  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [], google: null, mail: null, report: null };
   private nextTaskId = 1;
 
   constructor() {
@@ -173,6 +182,16 @@ export class UiHub extends EventEmitter<UiEvents> {
     this.broadcast({ type: "activity", entry });
   }
 
+  setMail(mail: MailSummary | null): void {
+    this.snapshot.mail = mail;
+    this.broadcast({ type: "mail", mail });
+  }
+
+  setReport(report: ReportSummary | null): void {
+    this.snapshot.report = report;
+    this.broadcast({ type: "report", report });
+  }
+
   setGoogle(status: GoogleStatus): void {
     this.snapshot.google = status;
     this.broadcast({ type: "google", status });
@@ -204,6 +223,8 @@ export class UiHub extends EventEmitter<UiEvents> {
         this.emit("say", message.text.trim().slice(0, 2000));
       } else if (message.type === "stop") {
         this.emit("stop");
+      } else if (message.type === "listen") {
+        this.emit("listen");
       } else if (message.type === "approve" && typeof message.id === "number" && typeof message.approved === "boolean") {
         this.emit("approve", message.id, message.approved);
       } else if (message.type === "google_client" && typeof message.text === "string" && message.text.length < 20_000) {
