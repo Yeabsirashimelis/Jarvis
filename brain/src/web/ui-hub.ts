@@ -19,6 +19,8 @@ export interface FeedItem {
   text: string;
   kind: "info" | "done" | "attention";
   link?: string;
+  /** Items with the same key replace each other, e.g. one line per account. */
+  key?: string;
 }
 
 export interface ChatLine {
@@ -133,9 +135,10 @@ export class UiHub extends EventEmitter<UiEvents> {
     this.broadcast({ type: "task", task: { ...task } });
   }
 
-  feed(text: string, kind: FeedItem["kind"] = "info", link?: string): void {
-    const item: FeedItem = { at: new Date().toISOString(), text, kind, link };
-    this.snapshot.feed = [item, ...this.snapshot.feed].slice(0, KEEP_FEED);
+  feed(text: string, kind: FeedItem["kind"] = "info", link?: string, key?: string): void {
+    const item: FeedItem = { at: new Date().toISOString(), text, kind, link, ...(key ? { key } : {}) };
+    const rest = key ? this.snapshot.feed.filter((f) => f.key !== key) : this.snapshot.feed;
+    this.snapshot.feed = [item, ...rest].slice(0, KEEP_FEED);
     this.broadcast({ type: "feed", item });
   }
 

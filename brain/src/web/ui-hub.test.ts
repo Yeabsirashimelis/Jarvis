@@ -112,3 +112,16 @@ test("shows pending approvals and passes the user's decision on", async () => {
     assert.deepEqual(hub.state.approvals, []);
   });
 });
+
+test("a feed item with a key replaces the older one with the same key", async () => {
+  await withHub(async (hub, connect) => {
+    hub.feed("Google account connected: a@gmail.com", "done", undefined, "google:a@gmail.com");
+    hub.feed("Report ready", "done");
+    hub.feed("Google account disconnected: a@gmail.com", "info", undefined, "google:a@gmail.com");
+    hub.feed("Google account connected: a@gmail.com", "done", undefined, "google:a@gmail.com");
+    const { messages } = await connect();
+    const snapshot = messages[0];
+    assert.ok(snapshot.type === "snapshot");
+    assert.deepEqual(snapshot.feed.map((f) => f.text), ["Google account connected: a@gmail.com", "Report ready"]);
+  });
+});

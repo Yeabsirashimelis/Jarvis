@@ -77,7 +77,10 @@ hub.on("googleRename", (email, label, reply) => {
 });
 hub.on("googleDisconnect", (email, reply) => {
   google.disconnect(email).then(
-    () => reply(true, `Disconnected ${email}.`),
+    () => {
+      hub.feed(`Google account disconnected: ${email}`, "info", undefined, `google:${email.toLowerCase()}`);
+      reply(true, `Disconnected ${email}.`);
+    },
     (err: Error) => reply(false, err.message),
   );
 });
@@ -96,7 +99,7 @@ const http = createHttpServer(
       }),
     ...googleRoutes(google, (email, label, isNew) => {
       console.log(`google account ${isNew ? "connected" : "reconnected"}: ${email} (${label})`);
-      hub.feed(`Google account ${isNew ? "connected" : "reconnected"}: ${email} as “${label}”`, "done");
+      hub.feed(`Google account ${isNew ? "connected" : "reconnected"}: ${email} as “${label}”`, "done", undefined, `google:${email.toLowerCase()}`);
     }),
   },
 );

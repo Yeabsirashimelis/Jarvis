@@ -90,13 +90,19 @@ function renderTasks() {
 // --- Feed ---------------------------------------------------------------------
 
 function addFeed(item, prepend = true) {
-  view.feed = prepend ? [item, ...view.feed].slice(0, 20) : view.feed;
   const list = $("feed");
+  // A newer line about the same thing (one account, say) replaces the old one.
+  if (item.key) {
+    view.feed = view.feed.filter((f) => f.key !== item.key);
+    for (const old of list.querySelectorAll("li[data-key]")) if (old.dataset.key === item.key) old.remove();
+  }
+  view.feed = prepend ? [item, ...view.feed].slice(0, 20) : view.feed;
   list.querySelector(".empty")?.remove();
   const text = item.link
     ? el("span", {}, [item.text, " · ", el("a", { href: item.link, target: "_blank", rel: "noopener", textContent: "Open" })])
     : el("span", { textContent: item.text });
   const row = el("li", { className: item.kind }, [text, el("time", { textContent: time(item.at) })]);
+  if (item.key) row.dataset.key = item.key;
   if (prepend) list.prepend(row);
   else list.append(row);
   while (list.children.length > 20) list.lastChild.remove();
