@@ -9,6 +9,7 @@ import { findPlaces, type Places } from "../files/places.ts";
 import { documentTools } from "./documents.ts";
 import { fileTools } from "./files.ts";
 import { googleTools } from "./google.ts";
+import { mailTools } from "./mail.ts";
 import { mediaTools } from "./media.ts";
 import { memoryTools } from "./memory.ts";
 import { musicTools } from "./music.ts";
@@ -34,5 +35,6 @@ export async function createTools(
     ...fileTools({ places: () => (places ??= findPlaces()) }),
     ...shellTools(),
     ...googleTools(services.google, services.baseUrl),
+    ...mailTools(services.google),
   );
 }
