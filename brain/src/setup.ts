@@ -12,6 +12,7 @@ import { MemoryService } from "./memory/index.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { SafetyPolicy } from "./policy.ts";
 import { createTools } from "./tools/index.ts";
+import { ToolRouter } from "./tools/router.ts";
 
 /** Jarvis's own code and models: she must not be talked into breaking herself. */
 const JARVIS_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -40,5 +41,6 @@ export async function createAssistant(
   const tools = await createTools(config, memory, { groq, embedder, google, baseUrl: baseUrl(config) });
   const approvals = new Approvals(new SafetyPolicy({ protect: [JARVIS_ROOT, config.dataDir] }));
   const activity = new ActivityLog(join(config.dataDir, "activity.db"));
-  return new Assistant({ config, groq, tools, memory, approvals, activity, ...hooks });
+  const router = new ToolRouter(embedder);
+  return new Assistant({ config, groq, tools, memory, approvals, activity, router, ...hooks });
 }

@@ -447,3 +447,21 @@ test("asks the core to listen for an answer only when the reply is a question", 
     assert.deepEqual(sent.at(-1), listen ? { type: "reply_end", turn: 1, listen: true } : { type: "reply_end", turn: 1 }, reply);
   }
 });
+
+test("a request too large for the token budget is retried without older context", async () => {
+  const { compact } = await import("./assistant.ts");
+  const messages: ChatMessage[] = [
+    { role: "system", content: "persona" },
+    { role: "user", content: "old question" },
+    { role: "assistant", content: "old answer" },
+    { role: "user", content: "Any important emails?" },
+    { role: "assistant", content: "", tool_calls: [] },
+    { role: "tool", tool_call_id: "1", content: "x".repeat(2000) },
+    { role: "tool", tool_call_id: "2", content: "y".repeat(2000) },
+  ];
+  compact(messages);
+  assert.deepEqual(messages.map((m) => m.role), ["system", "user", "assistant", "tool", "tool"]);
+  assert.equal(messages[1].content, "Any important emails?");
+  assert.match(String(messages[3].content), /^x{400}…\(shortened/);
+  assert.equal(String(messages[4].content).length, 2000);
+});

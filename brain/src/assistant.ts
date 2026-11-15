@@ -3,11 +3,12 @@ import { Approvals, parseYesNo, type ApprovalAsk } from "./approvals.ts";
 import { SentenceChunker } from "./chunker.ts";
 import { isEcho, RecentSpeech } from "./echo.ts";
 import type { Config } from "./config.ts";
-import { RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from "./groq.ts";
+import { GroqError, RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from "./groq.ts";
 import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
 import { looksFailed, type Artifact, type ToolRegistry } from "./tools/registry.ts";
+import type { ToolRouter } from "./tools/router.ts";
 import { durationSeconds } from "./wav.ts";
 
 const MIN_UTTERANCE_SECONDS = 0.3;
@@ -38,6 +39,8 @@ export interface AssistantDeps {
   activity?: ActivityLog;
   /** The core's latest turn; a reply that waited on an approval continues there. */
   currentTurn?: () => number;
+  /** Offers each request only the tools it needs (all of them without one). */
+  router?: ToolRouter;
 }
 
 /** The request being answered. Its turn can move on while it waits for an approval. */
@@ -54,6 +57,11 @@ export class Assistant {
   readonly approvals: Approvals;
   private currentTurn?: () => number;
   readonly activity?: ActivityLog;
+  private router?: ToolRouter;
+  /** Tools the previous request used; their groups stay on offer for follow-ups. */
+  private lastTools: string[] = [];
+  /** Notes tools left during the current request, added to its history entry. */
+  private notes: string[] = [];
   private config: Config;
   private groq: GroqClient;
   private tools: ToolRegistry;
@@ -77,6 +85,7 @@ export class Assistant {
     this.approvals = deps.approvals ?? new Approvals();
     this.currentTurn = deps.currentTurn;
     this.activity = deps.activity;
+    this.router = deps.router;
     for (const m of this.memory?.store.recentMessages(RESTORED_MESSAGES) ?? []) {
       this.history.push({ role: m.role, content: m.content });
     }
@@ -178,7 +187,9 @@ export class Assistant {
       this.history.push({ role: "user", content: text });
       this.memory?.store.archive("user", text);
       const reply = await this.respond(live, text, started);
-      this.history.push({ role: "assistant", content: reply });
+      // Notes ride along in history (for "the second one" next turn) but are never spoken or archived.
+      const notes = this.notes.length ? `\n[Notes for later turns: ${this.notes.join(" ")}]` : "";
+      this.history.push({ role: "assistant", content: `${reply}${notes}` });
       if (reply) this.memory?.store.archive("assistant", reply);
       this.trimHistory();
 
@@ -219,10 +230,13 @@ export class Assistant {
       { role: "system", content: systemPrompt(this.config.userTitle, await this.relevantMemories(request)) },
       ...this.history,
     ];
-    const tools = this.tools.definitions();
+    const tools = this.tools.definitions(await this.toolsFor(request));
+    const used: string[] = [];
+    this.notes = [];
     let reply = "";
     let first = true;
     let silenced = false;
+    let compacted = false;
 
     const speak = (sentence: string) => {
       if (silenced) return;
@@ -244,13 +258,25 @@ export class Assistant {
         let text = "";
 
         const models = [this.config.chatModel, ...this.config.fallbackModels];
-        for await (const event of this.groq.streamChat(models, messages, { tools, signal })) {
-          if (event.type === "tool_call") {
-            calls.push(event.call);
+        try {
+          for await (const event of this.groq.streamChat(models, messages, { tools, signal })) {
+            if (event.type === "tool_call") {
+              calls.push(event.call);
+              continue;
+            }
+            text += event.text;
+            chunker.push(event.text).forEach(speak);
+          }
+        } catch (err) {
+          // Too big for the free tier's per-minute budget: drop older context and try once more.
+          if (err instanceof GroqError && err.status === 413 && !compacted && !text && calls.length === 0) {
+            compacted = true;
+            compact(messages);
+            console.warn(`[turn ${live.turn}] request too large; retrying without older context`);
+            step--;
             continue;
           }
-          text += event.text;
-          chunker.push(event.text).forEach(speak);
+          throw err;
         }
         // Say anything that came before the tool calls ("Opening it now.") right away.
         const rest = chunker.flush();
@@ -265,6 +291,7 @@ export class Assistant {
           tool_calls: calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })),
         });
         for (const call of calls) {
+          used.push(call.name);
           const done = this.onTool?.(call);
           const entry = this.activity?.start(call.name, call.arguments, request);
           let result: string;
@@ -276,6 +303,7 @@ export class Assistant {
               say: speak,
               publish: (artifact) => this.onArtifact?.(artifact),
               requestApproval: (ask) => this.askApproval(live, ask, speak, entry),
+              keep: (note) => void (note.trim() && this.notes.push(note.trim())),
             });
           } catch (err) {
             if (entry !== undefined) this.activity!.finish(entry, signal.aborted ? "Interrupted before it finished." : String(err), true);
@@ -293,6 +321,9 @@ export class Assistant {
         this.history.push({ role: "assistant", content: `${reply.trim()} [interrupted]` });
       }
       throw err;
+    } finally {
+      // Even after a failure, a follow-up ("just the summary") needs the same tools.
+      this.lastTools = used;
     }
 
     console.log(`[turn ${live.turn}] reply: ${reply.trim()}`);
@@ -319,6 +350,16 @@ export class Assistant {
     if (entry !== undefined) this.activity!.decided(entry, request, answer);
     live.turn = Math.max(live.turn, this.currentTurn?.() ?? live.turn);
     return answer === "approved";
+  }
+
+  /** The tools to offer for this request, or undefined for all of them. */
+  private async toolsFor(request: string): Promise<Set<string> | undefined> {
+    if (!this.router) return undefined;
+    // The exchange before this request, for follow-ups like "read it".
+    const before = this.history.slice(0, -1).slice(-2).map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
+    const names = await this.router.select(request, before, this.lastTools);
+    console.log(`tools offered: ${[...names].join(", ")}`);
+    return names;
   }
 
   /** Every preference, plus the memories closest in meaning to the request. */
@@ -358,4 +399,20 @@ function joinText(a: string, b: string): string {
 
 function ms(since: number): string {
   return `${Math.round(performance.now() - since)}ms`;
+}
+
+/**
+ * Shrinks a request that is over the per-minute token budget: keeps the
+ * system prompt, the current request and this turn's tool work, drops the
+ * earlier conversation, and shortens all but the newest tool result.
+ */
+export function compact(messages: ChatMessage[]): void {
+  const current = messages.findLastIndex((m) => m.role === "user");
+  if (current > 1) messages.splice(1, current - 1);
+  const lastTool = messages.findLastIndex((m) => m.role === "tool");
+  messages.forEach((m, i) => {
+    if (m.role === "tool" && i !== lastTool && typeof m.content === "string" && m.content.length > 400) {
+      m.content = `${m.content.slice(0, 400)}…(shortened to save space)`;
+    }
+  });
 }
