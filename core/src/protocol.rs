@@ -49,6 +49,8 @@ pub enum BrainMessage {
         listen: bool,
     },
     Stop,
+    /// Start listening now, as if the wake word was heard (the Command Center's mic button).
+    Listen,
     Error {
         message: String,
     },
@@ -79,6 +81,12 @@ mod tests {
         );
         let msg: BrainMessage = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
         assert_eq!(msg, BrainMessage::Stop);
+    }
+
+    #[test]
+    fn parses_listen() {
+        let msg: BrainMessage = serde_json::from_str(r#"{"type":"listen"}"#).unwrap();
+        assert_eq!(msg, BrainMessage::Listen);
     }
 
     #[test]

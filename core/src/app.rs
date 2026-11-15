@@ -272,6 +272,10 @@ impl App {
                 }
             }
             BrainMessage::Stop => self.stop_speaking(),
+            BrainMessage::Listen if !self.capturing => {
+                let _ = self.listener.send(listener::Command::Start);
+            }
+            BrainMessage::Listen => {}
             // A spoken question invites an answer: listen again once it has been said.
             // Replies that only started music stay silent, so lyrics aren't taken
             // for a request.
