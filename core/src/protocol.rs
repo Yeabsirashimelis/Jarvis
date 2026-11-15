@@ -31,12 +31,27 @@ pub enum CoreMessage {
 #[derive(Debug, Deserialize, PartialEq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum BrainMessage {
-    Transcript { turn: u64, text: String },
-    NoSpeech { turn: u64 },
-    Speak { turn: u64, text: String },
-    ReplyEnd { turn: u64 },
+    Transcript {
+        turn: u64,
+        text: String,
+    },
+    NoSpeech {
+        turn: u64,
+    },
+    Speak {
+        turn: u64,
+        text: String,
+    },
+    ReplyEnd {
+        turn: u64,
+        /// Jarvis asked something: hear the answer without the wake word.
+        #[serde(default)]
+        listen: bool,
+    },
     Stop,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 #[cfg(test)]
@@ -64,5 +79,27 @@ mod tests {
         );
         let msg: BrainMessage = serde_json::from_str(r#"{"type":"stop"}"#).unwrap();
         assert_eq!(msg, BrainMessage::Stop);
+    }
+
+    #[test]
+    fn reply_end_listens_only_when_asked() {
+        let msg: BrainMessage =
+            serde_json::from_str(r#"{"type":"reply_end","turn":2,"listen":true}"#).unwrap();
+        assert_eq!(
+            msg,
+            BrainMessage::ReplyEnd {
+                turn: 2,
+                listen: true
+            }
+        );
+        // Without the flag (or from an older brain) the wake word is needed.
+        let msg: BrainMessage = serde_json::from_str(r#"{"type":"reply_end","turn":2}"#).unwrap();
+        assert_eq!(
+            msg,
+            BrainMessage::ReplyEnd {
+                turn: 2,
+                listen: false
+            }
+        );
     }
 }

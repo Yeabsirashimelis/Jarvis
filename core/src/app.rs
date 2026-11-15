@@ -272,11 +272,11 @@ impl App {
                 }
             }
             BrainMessage::Stop => self.stop_speaking(),
-            // A spoken reply invites an answer: listen again once it has been said.
+            // A spoken question invites an answer: listen again once it has been said.
             // Replies that only started music stay silent, so lyrics aren't taken
             // for a request.
-            BrainMessage::ReplyEnd { turn }
-                if turn == self.turn && self.spoke && self.speaker.is_some() =>
+            BrainMessage::ReplyEnd { turn, listen }
+                if turn == self.turn && listen && self.spoke && self.speaker.is_some() =>
             {
                 self.follow_up = Some(FollowUpGate::new(Instant::now()));
             }
