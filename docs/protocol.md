@@ -28,7 +28,7 @@ little-endian**. The core resamples and downmixes before sending.
 | `transcript` | `turn`, `text` | What the brain heard. |
 | `no_speech` | `turn` | The utterance was too short or contained no recognizable speech. Followed by `reply_end`. |
 | `speak` | `turn`, `text` | One sentence to synthesize and play. Sent incrementally while the reply streams. |
-| `reply_end` | `turn` | No more `speak` messages for this turn. |
+| `reply_end` | `turn`, `listen` (optional) | No more `speak` messages for this turn. `listen: true` means Jarvis asked a question, so the core listens for the answer without the wake word once she has finished speaking. |
 | `stop` | — | Drop queued speech and stop playback now. |
 | `error` | `message` | Something failed; core shows it to the user. |
 

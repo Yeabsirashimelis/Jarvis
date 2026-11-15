@@ -182,7 +182,9 @@ export class Assistant {
       if (reply) this.memory?.store.archive("assistant", reply);
       this.trimHistory();
 
-      this.send({ type: "reply_end", turn: live.turn });
+      // Only a question invites an answer without the wake word; after a plain
+      // reply, whatever the mic hears (a video, the TV) is not meant for her.
+      this.send({ type: "reply_end", turn: live.turn, ...(asksQuestion(reply) ? { listen: true } : {}) });
     } catch (err) {
       if (signal.aborted) return;
       turn = live.turn;
@@ -312,7 +314,7 @@ export class Assistant {
       return false;
     }
     speak(question ?? `${ask.title}. Shall I go ahead, ${this.config.userTitle}?`);
-    this.send({ type: "reply_end", turn: live.turn });
+    this.send({ type: "reply_end", turn: live.turn, listen: true });
     const answer = await this.approvals.request(request, live.controller.signal);
     if (entry !== undefined) this.activity!.decided(entry, request, answer);
     live.turn = Math.max(live.turn, this.currentTurn?.() ?? live.turn);
@@ -336,6 +338,11 @@ export class Assistant {
 }
 
 type GetRequest = (signal: AbortSignal, started: number) => Promise<string | null>;
+
+/** True if the reply ends by asking the user something. */
+export function asksQuestion(reply: string): boolean {
+  return /\?["'”’)\]]*\s*$/.test(reply.trim());
+}
 
 function spokenSeconds(seconds: number): string {
   if (seconds >= 90) return `${Math.round(seconds / 60)} minutes`;

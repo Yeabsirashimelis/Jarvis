@@ -12,7 +12,8 @@ export type BrainMessage =
   | { type: "transcript"; turn: number; text: string }
   | { type: "no_speech"; turn: number }
   | { type: "speak"; turn: number; text: string }
-  | { type: "reply_end"; turn: number }
+  /** `listen`: Jarvis asked something, so the core should hear the answer without the wake word. */
+  | { type: "reply_end"; turn: number; listen?: true }
   | { type: "stop" }
   | { type: "error"; message: string };
 

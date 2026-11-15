@@ -60,7 +60,7 @@ test("speaks each sentence as it streams, then ends the turn", async () => {
     { type: "transcript", turn: 1, text: "What time is it?" },
     { type: "speak", turn: 1, text: "It is nine." },
     { type: "speak", turn: 1, text: "Anything else?" },
-    { type: "reply_end", turn: 1 },
+    { type: "reply_end", turn: 1, listen: true },
   ]);
 });
 
@@ -312,7 +312,7 @@ test("asks before a guarded action and carries on after a spoken yes", async () 
   // The question is spoken and the turn ends, so the core listens for the answer.
   assert.deepEqual(sent.slice(-2), [
     { type: "speak", turn: 1, text: "Delete 3 installers from Downloads. Shall I go ahead, sir?" },
-    { type: "reply_end", turn: 1 },
+    { type: "reply_end", turn: 1, listen: true },
   ]);
 
   // Talking over her must not cancel the request while she waits.
@@ -437,4 +437,13 @@ test("a blocked action is logged as blocked, with the reason", async () => {
   assert.equal(entry.reason, "it would erase or repartition a drive");
   assert.equal(entry.command, "Format-Volume -DriveLetter D");
   assert.equal(entry.status, "not_done");
+});
+
+test("asks the core to listen for an answer only when the reply is a question", async () => {
+  for (const [reply, listen] of [["It is nine o'clock.", false], ["Which platform, sir?", true], ["Shall I open “Spotify”?", true]] as const) {
+    const sent: BrainMessage[] = [];
+    const assistant = assistantWith(fakeGroq("", [text(reply)]), sent);
+    await assistant.handleText(1, "Hello.");
+    assert.deepEqual(sent.at(-1), listen ? { type: "reply_end", turn: 1, listen: true } : { type: "reply_end", turn: 1 }, reply);
+  }
 });
