@@ -81,7 +81,20 @@ export function authUrl(client: OAuthClient, redirectUri: string, state: string,
   return `${endpoints.auth}?${params}`;
 }
 
+/** Google's token endpoint now and then fails with a 5xx or "internal_failure"; one retry clears it. */
 async function tokenRequest(endpoint: string, body: Record<string, string>): Promise<Tokens> {
+  try {
+    return await tokenRequestOnce(endpoint, body);
+  } catch (err) {
+    const code = (err as { code?: string }).code ?? "";
+    const transient = code === "internal_failure" || code === "temporarily_unavailable" || /^5\d\d$/.test(code) || err instanceof TypeError;
+    if (!transient) throw err;
+    await new Promise((r) => setTimeout(r, 1000));
+    return tokenRequestOnce(endpoint, body);
+  }
+}
+
+async function tokenRequestOnce(endpoint: string, body: Record<string, string>): Promise<Tokens> {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
