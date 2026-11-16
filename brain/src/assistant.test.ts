@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ActivityLog } from "./activity.ts";
-import { Assistant } from "./assistant.ts";
+import { Assistant, secondReplyAt } from "./assistant.ts";
 import type { Config } from "./config.ts";
 import { RateLimitError, type ChatEvent, type ChatMessage, type GroqClient } from "./groq.ts";
 import type { Embedder } from "./memory/embedder.ts";
@@ -487,4 +487,11 @@ test("says a short acknowledgement before a slow tool, unless something was alre
   const chatty: BrainMessage[] = [];
   await assistantWith(fakeGroq("", [[...text("Checking now."), call], text("Two new emails.")]), chatty, slow()).handleText(1, "Any email?");
   assert.deepEqual(chatty.filter((m) => m.type === "speak").map((m) => m.type === "speak" && m.text), ["Checking now.", "Two new emails."]);
+});
+
+test("spots a second answer glued onto the first", () => {
+  const text = "Yes, sir, you are free Friday afternoon.Yes, sir, you have the afternoon free.";
+  assert.equal(text.slice(0, secondReplyAt(text)), "Yes, sir, you are free Friday afternoon.");
+  assert.equal(secondReplyAt("I've added it. Anything else?"), -1);
+  assert.equal(secondReplyAt("It's on github.com and in the U.S. today."), -1);
 });

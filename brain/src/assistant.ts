@@ -268,6 +268,7 @@ export class Assistant {
         const chunker = new SentenceChunker();
         const calls: ToolCall[] = [];
         let text = "";
+        let cut = false;
 
         const models = [this.config.chatModel, ...this.config.fallbackModels];
         try {
@@ -276,8 +277,17 @@ export class Assistant {
               calls.push(event.call);
               continue;
             }
-            text += event.text;
-            chunker.push(event.text).forEach(speak);
+            if (cut) continue;
+            // gpt-oss sometimes writes a second, reworded answer straight after the
+            // first ("...afternoon.Yes, sir, ..."); keep only the first.
+            const end = secondReplyAt(text + event.text);
+            const piece = end < 0 ? event.text : (text + event.text).slice(text.length, Math.max(end, text.length));
+            if (end >= 0) {
+              cut = true;
+              console.warn(`[turn ${live.turn}] dropped a repeated answer: ${(text + event.text).slice(end, end + 60)}...`);
+            }
+            text += piece;
+            chunker.push(piece).forEach(speak);
           }
         } catch (err) {
           // Too big for the free tier's per-minute budget: drop older context and try once more.
@@ -321,7 +331,7 @@ export class Assistant {
               silenceReply: () => (silenced = true),
               say: speak,
               publish: (artifact) => this.onArtifact?.(artifact),
-              requestApproval: (ask) => this.askApproval(live, ask, speak, entry),
+              requestApproval: (ask) => this.askApproval(live, ask, speak, entry, () => (silenced = true)),
               keep: (note) => void (note.trim() && this.notes.push(note.trim())),
               status: (s) => (outcome = s),
             });
@@ -355,7 +365,13 @@ export class Assistant {
    * answer without the wake word. The reply carries on in whichever turn the
    * answer arrived in.
    */
-  private async askApproval(live: Live, ask: ApprovalAsk, speak: (sentence: string) => void, entry?: number): Promise<boolean> {
+  private async askApproval(
+    live: Live,
+    ask: ApprovalAsk,
+    speak: (sentence: string) => void,
+    entry?: number,
+    silence?: () => void,
+  ): Promise<boolean> {
     const { question, ...request } = ask;
     const blocked = this.approvals.blockedReason(request);
     if (blocked) {
@@ -369,6 +385,11 @@ export class Assistant {
     const answer = await this.approvals.request(request, live.controller.signal);
     if (entry !== undefined) this.activity!.decided(entry, request, answer);
     live.turn = Math.max(live.turn, this.currentTurn?.() ?? live.turn);
+    // A plain no gets one short, fixed answer; the model's own wording tends to ramble.
+    if (answer === "declined") {
+      speak(`Alright, I've left it, ${this.config.userTitle}.`);
+      silence?.();
+    }
     return answer === "approved";
   }
 
@@ -401,6 +422,15 @@ export class Assistant {
 type GetRequest = (signal: AbortSignal, started: number) => Promise<string | null>;
 
 /** True if the reply ends by asking the user something. */
+/**
+ * Where a second answer starts glued onto the first: a sentence end followed
+ * at once by a capital ("afternoon.Yes"). -1 if there is none.
+ */
+export function secondReplyAt(text: string): number {
+  const m = /[a-z]{2}[.!?]["'”’)]?(?=[A-Z])/.exec(text);
+  return m ? m.index + m[0].length : -1;
+}
+
 export function asksQuestion(reply: string): boolean {
   return /\?["'”’)\]]*\s*$/.test(reply.trim());
 }
