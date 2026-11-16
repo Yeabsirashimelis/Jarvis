@@ -45,6 +45,10 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   card shows the sending account, recipients, subject and the full text.
   "Save it as a draft" puts it in your Gmail drafts instead.
 - **Calendar** (Google Calendar, every connected account) — "what's on today?", "am I free Friday afternoon?": Jarvis lists your events and the free time between them. She adds, moves and cancels events after you approve, and warns about clashes. The Command Center's TODAY panel shows the day's events, and ten minutes before a meeting Jarvis tells you out loud (only when she isn't busy talking to you). Say "push it back fifteen minutes" straight after a reminder.
+- **Daily briefing** — "good morning", "brief me": your day in a few
+  sentences, with today's events, the emails that actually matter and the
+  weather. After your first conversation of the day Jarvis offers it once
+  ("would you like a quick rundown of your day?").
 - **Remember** — facts, people, plans and preferences you mention are saved
   permanently and recalled by meaning ("that job thing"). Say "forget that"
   to remove something. Passwords, PINs and card numbers are never stored.
