@@ -40,6 +40,10 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   people, deadlines, bills, security alerts) and gives the gist. Before
   reading one she says whether it's short or long and asks: full text or
   summary. After reading an unread email she asks whether to mark it read.
+  She also replies ("tell her Thursday works"), writes new emails, archives
+  and moves mail to Trash. Nothing is sent or moved until you approve: the
+  card shows the sending account, recipients, subject and the full text.
+  "Save it as a draft" puts it in your Gmail drafts instead.
 - **Remember** — facts, people, plans and preferences you mention are saved
   permanently and recalled by meaning ("that job thing"). Say "forget that"
   to remove something. Passwords, PINs and card numbers are never stored.

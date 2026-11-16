@@ -60,9 +60,9 @@ export const GROUPS: ToolGroup[] = [
   },
   {
     name: "google",
-    tools: ["connect_google_account", "google_accounts", "check_email", "open_email", "read_email_aloud", "mark_email_read"],
-    keywords: /\b(e-?mails?|mails?|gmail|inbox|unread|messages?|recruiter|reply|replied|sender|google accounts?|connect|mark (it )?(as )?(read|unread))\b/i,
-    examples: ["any important emails", "did the recruiter write back", "check my work inbox", "read it", "what does it say", "connect my Gmail"],
+    tools: ["connect_google_account", "google_accounts", "check_email", "open_email", "read_email_aloud", "mark_email_read", "send_email", "tidy_email"],
+    keywords: /\b(e-?mails?|mails?|gmail|inbox|unread|messages?|recruiter|reply|replied|sender|google accounts?|connect|mark (it )?(as )?(read|unread)|send|write (to|back)|draft|forward|archive|trash|respond|answer (her|him|them))\b/i,
+    examples: ["any important emails", "did the recruiter write back", "check my work inbox", "read it", "what does it say", "connect my Gmail", "tell her Thursday works", "write to the recruiter", "archive those"],
   },
 ];
 

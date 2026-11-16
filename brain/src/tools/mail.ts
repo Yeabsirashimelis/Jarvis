@@ -1,5 +1,7 @@
 import { SentenceChunker } from "../chunker.ts";
 import type { AccountInfo, GoogleAccounts } from "../google/accounts.ts";
+import { DECLINED } from "../approvals.ts";
+import { addressList, rawMessage, replySubject } from "../google/compose.ts";
 import { Gmail, type MailSummary } from "../google/gmail.ts";
 import type { Tool } from "./registry.ts";
 
@@ -49,8 +51,8 @@ export function mailTools(google: GoogleAccounts, options: MailToolsOptions = {}
     return `There's no connected account called "${wanted}". Connected: ${names}.`;
   }
 
-  /** Finds the account an id like "personal:18c2f…" belongs to and opens the message. */
-  async function openRef(raw: unknown, signal: AbortSignal) {
+  /** Finds the account an id like "personal:18c2f…" belongs to. */
+  function locate(raw: unknown): { account: AccountInfo; id: string } | string {
     const ref = String(raw ?? "").trim();
     const colon = ref.lastIndexOf(":");
     const [label, id] = colon > 0 ? [ref.slice(0, colon), ref.slice(colon + 1)] : ["", ref];
@@ -58,7 +60,14 @@ export function mailTools(google: GoogleAccounts, options: MailToolsOptions = {}
     const accounts = pick(label || undefined);
     if (typeof accounts === "string") return accounts;
     if (accounts.length > 1) return 'Error: say which account, with an id like "personal:18c2f…" from check_email.';
-    return gmailFor(accounts[0]).read(id, signal);
+    return { account: accounts[0], id };
+  }
+
+  /** Opens the message an id refers to. */
+  async function openRef(raw: unknown, signal: AbortSignal) {
+    const found = locate(raw);
+    if (typeof found === "string") return found;
+    return gmailFor(found.account).read(found.id, signal);
   }
 
   return [
@@ -167,6 +176,116 @@ export function mailTools(google: GoogleAccounts, options: MailToolsOptions = {}
           "--- end of email ---",
           ...(mail.unread ? [MARK_READ_HINT] : []),
         ].join("\n");
+      },
+    },
+    {
+      name: "send_email",
+      description:
+        "Sends an email, or a reply to one (give reply_to with its id from check_email). The user approves it first on a card showing the whole text, so call this directly once you've drafted it; before calling, say in one sentence what it says. Write in the user's voice, short and natural, and never invent facts, times or promises they didn't give. With save_as_draft it goes to their Gmail drafts instead of being sent.",
+      parameters: {
+        type: "object",
+        properties: {
+          to: { type: "string", description: "Addresses, comma separated. Optional for a reply." },
+          cc: { type: "string" },
+          subject: { type: "string", description: "Optional for a reply." },
+          body: { type: "string", description: "The plain-text email, with greeting and sign-off." },
+          reply_to: { type: "string", description: 'The id of the email being answered, like "personal:18c2f…".' },
+          account: { type: "string", description: 'Which account sends it, like "personal". Replies use the account the email came to.' },
+          save_as_draft: { type: "boolean" },
+        },
+        required: ["body"],
+      },
+      async run(args, ctx) {
+        const body = String(args.body ?? "").trim();
+        if (!body) return "Error: the email has no text.";
+        if (body.length > 10_000) return "Error: that's too long for a spoken assistant to send; keep it under 10,000 characters.";
+
+        let account: AccountInfo;
+        let to: string[] | null = args.to ? addressList(args.to) : null;
+        let subject = String(args.subject ?? "").trim();
+        let thread: { threadId: string; inReplyTo: string; references: string } | undefined;
+        let toName = "";
+        if (args.reply_to) {
+          const found = locate(args.reply_to);
+          if (typeof found === "string") return found;
+          account = found.account;
+          const original = await gmailFor(account).read(found.id, ctx.signal);
+          const sender = original.replyTo || original.from;
+          to ??= addressList(sender);
+          subject = subject || replySubject(original.subject);
+          thread = { threadId: original.threadId, inReplyTo: original.messageId, references: original.references };
+          toName = original.from.replace(/\s*<.*>$/, "").replace(/^"|"$/g, "").trim();
+        } else {
+          const accounts = pick(args.account);
+          if (typeof accounts === "string") return accounts;
+          if (accounts.length > 1) {
+            return `Ask the user which account to send from: ${accounts.map((a) => `${a.label} (${a.email})`).join(", ")}.`;
+          }
+          account = accounts[0];
+        }
+        if (args.to && !to) return `Error: "${args.to}" isn't a valid email address. Ask the user for the address, or find it in their email with check_email.`;
+        if (!to?.length) return "Error: no recipient. Ask the user who it's for, or find their address with check_email.";
+        if (!subject) return "Error: a new email needs a subject.";
+        const cc = args.cc ? addressList(args.cc) : [];
+        if (!cc) return `Error: "${args.cc}" isn't a valid email address.`;
+
+        const raw = rawMessage({ to, cc, subject, body, inReplyTo: thread?.inReplyTo || undefined, references: thread?.references || undefined });
+        const gmail = gmailFor(account);
+        if (args.save_as_draft === true) {
+          await gmail.draft(raw, thread?.threadId, ctx.signal);
+          return `Saved as a draft in ${account.label} (${account.email}), addressed to ${to.join(", ")}. Nothing was sent.`;
+        }
+
+        const who = to.length === 1 && to[0].toLowerCase() === account.email.toLowerCase() ? "yourself" : toName || to[0];
+        const ok = await ctx.requestApproval?.({
+          title: `${thread ? "Reply" : "Email"} to ${to.join(", ")}: ${subject}`,
+          detail: [`From: ${account.email}`, `To: ${to.join(", ")}`, ...(cc.length ? [`Cc: ${cc.join(", ")}`] : []), `Subject: ${subject}`, "", body].join("\n"),
+          question: `Shall I send it to ${who}?`,
+        });
+        if (ok === undefined) return "Error: approvals aren't available here, so I can't send email.";
+        if (!ok) return `${DECLINED} Offer to save it as a draft instead.`;
+        const sent = await gmail.send(raw, thread?.threadId, ctx.signal);
+        ctx.keep?.(`Sent "${subject}" to ${to.join(", ")} from ${account.label} (${account.label}:${sent.id}).`);
+        return `Sent to ${to.join(", ")} from ${account.label}.`;
+      },
+    },
+    {
+      name: "tidy_email",
+      description: "Archives emails (out of the inbox, kept in All Mail) or moves them to Trash (kept 30 days). The user approves first.",
+      parameters: {
+        type: "object",
+        properties: {
+          ids: { type: "array", items: { type: "string" }, description: 'Ids from check_email, like "personal:18c2f…".' },
+          action: { type: "string", enum: ["archive", "trash"] },
+        },
+        required: ["ids", "action"],
+      },
+      async run(args, ctx) {
+        const refs = (Array.isArray(args.ids) ? args.ids : [args.ids]).map(String).filter(Boolean);
+        if (refs.length === 0) return "Error: no emails were given.";
+        if (refs.length > 25) return "Error: at most 25 emails at a time.";
+        const action = args.action === "trash" ? "trash" : "archive";
+        const found: { account: AccountInfo; id: string; subject: string; from: string }[] = [];
+        for (const ref of refs) {
+          const where = locate(ref);
+          if (typeof where === "string") return where;
+          const mail = await gmailFor(where.account).read(where.id, ctx.signal);
+          found.push({ ...where, subject: mail.subject, from: mail.from.replace(/\s*<.*>$/, "") });
+        }
+        const n = found.length;
+        const what = `${n} email${n === 1 ? "" : "s"}`;
+        const ok = await ctx.requestApproval?.({
+          title: action === "trash" ? `Move ${what} to Trash` : `Archive ${what}`,
+          detail: `${action === "trash" ? "Gmail keeps Trash for 30 days, so they can be restored." : "Archived mail leaves the inbox but stays in All Mail."}\n${found.map((m) => `${m.from}: ${m.subject}`).join("\n")}`,
+        });
+        if (ok === undefined) return "Error: approvals aren't available here.";
+        if (!ok) return DECLINED;
+        for (const m of found) {
+          const gmail = gmailFor(m.account);
+          if (action === "trash") await gmail.trash(m.id, ctx.signal);
+          else await gmail.modify(m.id, { remove: ["INBOX"] }, ctx.signal);
+        }
+        return action === "trash" ? `Moved ${what} to Trash.` : `Archived ${what}.`;
       },
     },
     {
