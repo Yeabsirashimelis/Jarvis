@@ -12,6 +12,8 @@ export interface ToolGroup {
   keywords: RegExp;
   /** Typical requests, compared by meaning when no keyword matches. */
   examples: string[];
+  /** Groups also offered whenever this one is, for what its tools cover. */
+  with?: string[];
 }
 
 export const GROUPS: ToolGroup[] = [
@@ -65,9 +67,18 @@ export const GROUPS: ToolGroup[] = [
     examples: ["any important emails", "did the recruiter write back", "check my work inbox", "read it", "what does it say", "connect my Gmail", "tell her Thursday works", "write to the recruiter", "archive those"],
   },
   {
+    name: "briefing",
+    tools: ["daily_briefing"],
+    // Follow-ups ("read the recruiter one", "move the ten o'clock") need what the briefing covered.
+    with: ["google", "calendar", "weather"],
+    keywords: /\b(good morning|morning|brief(ing)?|rundown|run-down|my day|the day|day look|day like|day ahead|catch me up|what did i miss|anything i should know)\b/i,
+    examples: ["good morning", "brief me", "what's my day like", "catch me up", "what does today look like", "give me the rundown", "yes, go ahead with the rundown"],
+  },
+  {
     name: "calendar",
     tools: ["check_calendar", "add_event", "change_event", "cancel_event"],
-    keywords: /(calendar|schedule|scheduled|agenda|meetings?|appointments?|events?|free|busy|available|book|today|tomorrow|tonight|this (morning|afternoon|evening|week)|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|reschedule|move (it|the)|push (it|back)|postpone|cancel|remind)/i,
+    // Plain "today" or "free" would pull this in for chat ("how are you today?") and disk space.
+    keywords: /\b(calendar|schedule[ds]?|agenda|meetings?|appointments?|events?|am i (free|busy|available)|(free|busy) (on|at|this|next|tomorrow|today|tonight)|what('s| is| do i have)( on)? (today|tomorrow|tonight|this|next)|what do i have|monday|tuesday|wednesday|thursday|friday|saturday|sunday|reschedule|postpone|push (it|that) back|move (it|that|the \w+) to|cancel (the|my) \w+|remind me)\b/i,
     examples: ["what's on today", "am I free Friday afternoon", "what do I have tomorrow", "add a meeting with Sara at 3", "move it to 4", "cancel the dentist", "put the interview in my calendar", "what's my next meeting"],
   },
 ];
@@ -108,6 +119,12 @@ export class ToolRouter {
         }
       } catch {
         // Keywords alone still work.
+      }
+    }
+    for (const group of [...chosen]) {
+      for (const name of group.with ?? []) {
+        const extra = this.groups.find((g) => g.name === name);
+        if (extra) chosen.add(extra);
       }
     }
     return new Set([...chosen].flatMap((g) => g.tools));

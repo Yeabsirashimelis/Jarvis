@@ -17,6 +17,10 @@ test("offers the groups a request is about, plus memory", async () => {
     ["Will it rain tomorrow?", ["weather"]],
     ["Research Acme Corp and make a PDF", ["research", "files"]],
     ["Open VS Code", ["apps"]],
+    ["What's on today?", ["calendar"]],
+    ["Am I free Friday afternoon?", ["calendar"]],
+    ["Move the dentist to 4", ["calendar"]],
+    ["Brief me", ["briefing", "calendar", "google", "weather"]],
   ];
   for (const [request, expected] of cases) {
     const names = await router.select(request);
@@ -24,6 +28,7 @@ test("offers the groups a request is about, plus memory", async () => {
     for (const group of expected) assert.ok(groupsOf(names).includes(group), `${request} -> ${group} (got ${groupsOf(names)})`);
   }
   assert.deepEqual(groupsOf(await router.select("How are you today?")), []);
+  assert.deepEqual(groupsOf(await router.select("Will it rain tomorrow?")), ["weather"]);
 });
 
 test("keeps the last request's tools for follow-ups like \"read it\"", async () => {
@@ -52,4 +57,10 @@ test("every real tool belongs to a group", async () => {
   );
   const grouped = new Set(GROUPS.flatMap((g) => g.tools));
   for (const def of registry.definitions()) assert.ok(grouped.has(def.function.name), `${def.function.name} has no group`);
+});
+
+test("a briefing brings along the groups it covers, now and for follow-ups", async () => {
+  const router = new ToolRouter();
+  assert.deepEqual(groupsOf(await router.select("Good morning")).sort(), ["briefing", "calendar", "google", "weather"]);
+  assert.ok((await router.select("Read the second one", "", ["daily_briefing"])).has("read_email_aloud"));
 });
