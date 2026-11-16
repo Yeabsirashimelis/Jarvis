@@ -112,6 +112,27 @@ export class Assistant {
     this.send({ type: "stop" });
   }
 
+  /**
+   * Says something nobody asked for (a meeting reminder), unless Jarvis is busy
+   * answering or waiting for a yes or no. Returns whether it was said. It goes
+   * into the history, and `tools` stay on offer, so "push it back" follows on.
+   */
+  announce(text: string, tools: string[] = []): boolean {
+    if (this.live || this.approvals.hasPending()) return false;
+    const turn = this.currentTurn?.() ?? 0;
+    this.speakingUntil = Date.now() + (text.length / SPOKEN_CHARS_PER_SECOND + 0.3) * 1000;
+    this.recentSpeech.add(text);
+    this.lastSpoken = text;
+    this.send({ type: "speak", turn, text });
+    this.send({ type: "reply_end", turn, ...(asksQuestion(text) ? { listen: true } : {}) });
+    this.history.push({ role: "assistant", content: text });
+    this.memory?.store.archive("assistant", text);
+    this.trimHistory();
+    this.lastTools = tools;
+    console.log(`[announce] ${text}`);
+    return true;
+  }
+
   /** Handles a spoken request: transcribe, then answer. */
   async handleUtterance(turn: number, pcm: Buffer): Promise<void> {
     await this.handle(turn, async (signal, started) => {

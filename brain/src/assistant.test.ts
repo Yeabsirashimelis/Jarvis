@@ -495,3 +495,23 @@ test("spots a second answer glued onto the first", () => {
   assert.equal(secondReplyAt("I've added it. Anything else?"), -1);
   assert.equal(secondReplyAt("It's on github.com and in the U.S. today."), -1);
 });
+
+test("announces on the core's current turn, but not over a pending question", async () => {
+  const sent: BrainMessage[] = [];
+  const transcripts = ["Clear out my old installers."];
+  const groq = fakeGroq("", deleteSteps());
+  groq.transcribe = async () => transcripts.shift()!;
+  const assistant = new Assistant({ config, groq, tools: guardedTool([]), send: (m) => sent.push(m), currentTurn: () => 4 });
+
+  assert.equal(assistant.announce("A reminder, sir: Standup starts in 10 minutes."), true);
+  assert.deepEqual(sent, [
+    { type: "speak", turn: 4, text: "A reminder, sir: Standup starts in 10 minutes." },
+    { type: "reply_end", turn: 4 },
+  ]);
+
+  const request = assistant.handleUtterance(4, oneSecond);
+  await until(() => assistant.approvals.hasPending());
+  assert.equal(assistant.announce("A reminder, sir: Dentist starts in 10 minutes."), false);
+  assistant.interrupt();
+  await request;
+});

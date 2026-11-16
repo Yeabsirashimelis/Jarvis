@@ -2,7 +2,8 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { CoreServer } from "./server.ts";
 import { googleRoutes } from "./google/pages.ts";
-import { newestReport, watchMail } from "./web/panels.ts";
+import { CALENDAR_TOOLS, reminderText } from "./tools/calendar.ts";
+import { newestReport, watchCalendar, watchMail, type AgendaItem } from "./web/panels.ts";
 import { createAssistant, createGoogle } from "./setup.ts";
 import { parseClientFile } from "./google/oauth.ts";
 import { createHttpServer } from "./web/http.ts";
@@ -27,7 +28,15 @@ const assistant = await createAssistant(config, {
     core.send(message);
     presence.sent(message);
   },
-  onTool: (call) => presence.toolStarted(call),
+  onTool: (call) => {
+    const done = presence.toolStarted(call);
+    if (!CALENDAR_TOOLS.includes(call.name)) return done;
+    // Show a change on the TODAY panel straight away.
+    return (result: string, outcome?: "waiting" | "partial") => {
+      done?.(result, outcome);
+      agenda.refresh();
+    };
+  },
   onArtifact: (artifact) => {
     presence.artifact(artifact);
     if (artifact.kind === "report") showReport();
@@ -64,6 +73,11 @@ hub.on("say", (text) => {
 hub.on("stop", () => assistant.interrupt());
 hub.on("listen", () => core.send({ type: "listen" }));
 const stopMail = watchMail(google, (mail) => hub.setMail(mail));
+const agenda = watchCalendar(google, (today) => hub.setAgenda(today), (event, minutes) => {
+  // Only when Jarvis is free: not mid-conversation, not while the user is talking.
+  if (!hub.state.coreConnected || hub.state.state !== "idle") return false;
+  return assistant.announce(reminderText(event, minutes, config.userTitle), CALENDAR_TOOLS);
+});
 const showReport = () => void newestReport(config.reportsDir).then((report) => hub.setReport(report));
 showReport();
 hub.on("approve", (id, approved) => assistant.approvals.resolve(id, approved));
@@ -124,6 +138,7 @@ http.listen(config.port, config.host, () => {
 const shutdown = () => {
   stopStats();
   stopMail();
+  agenda.stop();
   hub.close();
   http.close();
   process.exit(0);
