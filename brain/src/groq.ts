@@ -46,6 +46,46 @@ export class RateLimitError extends Error {
 
 /** Longest we will silently wait for a limit to reset before giving up. */
 const MAX_SILENT_WAIT_SECONDS = 8;
+/**
+ * A stalled connection must not leave Jarvis silently "listening": by default
+ * Node waits up to five minutes for a reply. These bound every request.
+ */
+const TRANSCRIBE_TIMEOUT_MS = 20_000;
+/** Until the first piece of a reply arrives. */
+const FIRST_REPLY_TIMEOUT_MS = 30_000;
+/** Between pieces of a streamed reply. */
+const STREAM_GAP_TIMEOUT_MS = 20_000;
+
+/** The language service didn't answer in time (as opposed to the user cancelling). */
+export class GroqTimeoutError extends Error {
+  constructor(what: string, ms: number) {
+    super(`${what} took longer than ${ms / 1000} seconds`);
+    this.name = "GroqTimeoutError";
+  }
+}
+
+/**
+ * An abort signal that fires when `outer` does, or when `touch()` hasn't been
+ * called for `ms`. The timeout carries a GroqTimeoutError so it can be told
+ * apart from the user cancelling.
+ */
+function watchdog(outer: AbortSignal | undefined, what: string, ms: number) {
+  const timeout = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const touch = (next = ms) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => timeout.abort(new GroqTimeoutError(what, next)), next);
+  };
+  touch();
+  const signal = outer ? AbortSignal.any([outer, timeout.signal]) : timeout.signal;
+  return {
+    signal,
+    touch,
+    done: () => clearTimeout(timer),
+    /** The timeout error if that's what stopped the request, else the original error. */
+    explain: (err: unknown) => (timeout.signal.aborted && !outer?.aborted ? timeout.signal.reason : err),
+  };
+}
 
 /**
  * Seconds until a rate limit resets, from `retry-after` ("12") or Groq's
@@ -143,11 +183,24 @@ export interface ChatOptions {
   temperature?: number;
 }
 
+export interface Timeouts {
+  transcribe: number;
+  firstReply: number;
+  streamGap: number;
+}
+
 export class GroqClient {
   private apiKey: string;
+  private timeouts: Timeouts;
 
-  constructor(apiKey: string) {
+  constructor(apiKey: string, timeouts: Partial<Timeouts> = {}) {
     this.apiKey = apiKey;
+    this.timeouts = {
+      transcribe: TRANSCRIBE_TIMEOUT_MS,
+      firstReply: FIRST_REPLY_TIMEOUT_MS,
+      streamGap: STREAM_GAP_TIMEOUT_MS,
+      ...timeouts,
+    };
   }
 
   /**
@@ -180,7 +233,23 @@ export class GroqClient {
     messages: ChatMessage[],
     options: ChatOptions,
   ): AsyncGenerator<ChatEvent | { type: "incomplete" }> {
-    const res = await this.withFallback(models, options.signal, (model) =>
+    const guard = watchdog(options.signal, "The language model", this.timeouts.firstReply);
+    try {
+      yield* this.streamGuarded(models, messages, options, guard);
+    } catch (err) {
+      throw guard.explain(err);
+    } finally {
+      guard.done();
+    }
+  }
+
+  private async *streamGuarded(
+    models: string[],
+    messages: ChatMessage[],
+    options: ChatOptions,
+    guard: ReturnType<typeof watchdog>,
+  ): AsyncGenerator<ChatEvent | { type: "incomplete" }> {
+    const res = await this.withFallback(models, guard.signal, (model) =>
       fetch(`${BASE_URL}/chat/completions`, {
         method: "POST",
         headers: {
@@ -196,15 +265,17 @@ export class GroqClient {
           max_completion_tokens: 1024,
           ...reasoningOptions(model),
         }),
-        signal: options.signal,
+        signal: guard.signal,
       }),
     );
     if (!res.body) throw new GroqError(res.status, "empty response");
+    guard.touch(this.timeouts.streamGap);
 
     const parser = new ChatStreamParser();
     const decoder = new TextDecoder();
     let pending = "";
     for await (const bytes of res.body) {
+      guard.touch(this.timeouts.streamGap);
       pending += decoder.decode(bytes, { stream: true });
       const lines = pending.split("\n");
       pending = lines.pop() ?? "";
@@ -226,17 +297,23 @@ export class GroqClient {
     form.append("language", "en");
     form.append("response_format", "json");
 
-    const res = await this.withFallback([model], signal, () =>
-      fetch(`${BASE_URL}/audio/transcriptions`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${this.apiKey}` },
-        body: form,
-        signal,
-      }),
-    );
-
-    const data = (await res.json()) as { text?: string };
-    return data.text?.trim() ?? "";
+    const guard = watchdog(signal, "Transcribing what you said", this.timeouts.transcribe);
+    try {
+      const res = await this.withFallback([model], guard.signal, () =>
+        fetch(`${BASE_URL}/audio/transcriptions`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${this.apiKey}` },
+          body: form,
+          signal: guard.signal,
+        }),
+      );
+      const data = (await res.json()) as { text?: string };
+      return data.text?.trim() ?? "";
+    } catch (err) {
+      throw guard.explain(err);
+    } finally {
+      guard.done();
+    }
   }
 
   private async withFallback(

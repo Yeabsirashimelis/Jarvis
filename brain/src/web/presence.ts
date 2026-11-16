@@ -7,6 +7,12 @@ import type { UiHub } from "./ui-hub.ts";
 
 /** Piper speaks roughly this many characters a second (same estimate as the assistant). */
 const SPOKEN_CHARS_PER_SECOND = 14;
+/**
+ * If Jarvis shows "listening" or "thinking" this long with nothing happening
+ * (no speech, no running task), something upstream was lost: stand by again
+ * rather than leave the Command Center stuck.
+ */
+const STUCK_MS = 60_000;
 
 /** What a tool call looks like as a task on the Command Center. */
 export function taskLabel(call: ToolCall): string | null {
@@ -77,10 +83,29 @@ export class Presence {
   private afterSpeech: ReturnType<typeof setTimeout> | null = null;
   /** True from a request until its reply has ended. */
   private busy = false;
+  private stuckTimer: ReturnType<typeof setTimeout> | null = null;
+  private stuckMs: number;
 
-  constructor(hub: UiHub, mounts: { reports: string; documents: string }) {
+  constructor(hub: UiHub, mounts: { reports: string; documents: string }, options: { stuckMs?: number } = {}) {
     this.hub = hub;
     this.mounts = mounts;
+    this.stuckMs = options.stuckMs ?? STUCK_MS;
+  }
+
+  /** (Re)starts the stuck check; any sign of progress calls this again. */
+  private watch(): void {
+    if (this.stuckTimer) clearTimeout(this.stuckTimer);
+    this.stuckTimer = setTimeout(() => {
+      const state = this.hub.state;
+      if (state.state !== "listening" && state.state !== "thinking") return;
+      // A long research or document task is progress, not a hang.
+      if (state.tasks.some((t) => t.status === "running")) return this.watch();
+      this.busy = false;
+      this.hub.feed("No reply came back, so I stopped waiting. Please ask again.", "attention");
+      this.becomeIdle();
+    }, this.stuckMs);
+    // The check alone mustn't keep the process alive.
+    this.stuckTimer.unref?.();
   }
 
   coreConnected(connected: boolean): void {
@@ -92,6 +117,7 @@ export class Presence {
   }
 
   listening(): void {
+    this.watch();
     this.cancelIdle();
     this.busy = true;
     this.hub.setState("listening");
@@ -105,6 +131,7 @@ export class Presence {
 
   /** A typed request, or a spoken one once the recording has ended. */
   thinking(userText?: string): void {
+    this.watch();
     this.cancelIdle();
     this.busy = true;
     if (userText) this.hub.chat("user", userText);
@@ -118,6 +145,7 @@ export class Presence {
         this.thinking(message.text);
         break;
       case "speak": {
+        this.watch();
         this.cancelIdle();
         this.hub.chat("jarvis", message.text);
         this.hub.setState("speaking");
@@ -149,6 +177,7 @@ export class Presence {
   }
 
   toolStarted(call: ToolCall): ((result: string) => void) | void {
+    this.watch();
     const label = taskLabel(call);
     if (!label) return;
     const id = this.hub.startTask(label);
@@ -183,6 +212,8 @@ export class Presence {
   }
 
   private becomeIdle(): void {
+    if (this.stuckTimer) clearTimeout(this.stuckTimer);
+    this.stuckTimer = null;
     this.cancelIdle();
     this.hub.setState("idle");
   }

@@ -3,7 +3,7 @@ import { Approvals, parseYesNo, type ApprovalAsk } from "./approvals.ts";
 import { SentenceChunker } from "./chunker.ts";
 import { isEcho, RecentSpeech } from "./echo.ts";
 import type { Config } from "./config.ts";
-import { GroqError, RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from "./groq.ts";
+import { GroqError, GroqTimeoutError, RateLimitError, type ChatMessage, type GroqClient, type ToolCall } from "./groq.ts";
 import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
@@ -201,6 +201,14 @@ export class Assistant {
     } catch (err) {
       if (signal.aborted) return;
       turn = live.turn;
+      if (err instanceof GroqTimeoutError) {
+        // A stalled connection: say so, rather than leave the user waiting in silence.
+        console.warn(`[turn ${turn}] ${err.message}`);
+        this.send({ type: "speak", turn, text: `Sorry, ${this.config.userTitle}, my connection timed out. Please say that again.` });
+        this.send({ type: "error", message: `${err.message}; the connection to Groq may be slow.` });
+        this.send({ type: "reply_end", turn });
+        return;
+      }
       if (err instanceof RateLimitError) {
         // Free-tier limits reset within a minute; say so rather than show an error.
         console.warn(`[turn ${turn}] rate limited for ${err.waitSeconds}s`);

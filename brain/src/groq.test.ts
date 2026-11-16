@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ChatStreamParser, GroqClient, RateLimitError, retryDelaySeconds } from "./groq.ts";
+import { ChatStreamParser, GroqClient, GroqTimeoutError, RateLimitError, retryDelaySeconds } from "./groq.ts";
 
 test("reads how long to wait from rate limit headers", () => {
   assert.equal(retryDelaySeconds(new Headers({ "retry-after": "12" })), 12);
@@ -105,6 +105,59 @@ test("asks again when a stream ends before saying anything", async () => {
     }
     assert.equal(out, "Noted, sir.");
     assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a request that never answers times out instead of hanging", async () => {
+  const realFetch = globalThis.fetch;
+  // A server that accepts the request and then says nothing, until cancelled.
+  globalThis.fetch = ((_url: string, init: RequestInit) =>
+    new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal!.reason)))) as typeof fetch;
+  try {
+    const groq = new GroqClient("key", { transcribe: 100, firstReply: 100 });
+    const started = Date.now();
+    await assert.rejects(groq.transcribe("whisper", Buffer.alloc(32_000)), (err: Error) => err instanceof GroqTimeoutError && /Transcribing/.test(err.message));
+    await assert.rejects(
+      (async () => {
+        for await (const _ of groq.streamChat(["m"], [{ role: "user", content: "hi" }])) void _;
+      })(),
+      GroqTimeoutError,
+    );
+    assert.ok(Date.now() - started < 2000);
+
+    // The user cancelling is not a timeout.
+    const controller = new AbortController();
+    const pending = groq.transcribe("whisper", Buffer.alloc(32_000), controller.signal);
+    controller.abort(new Error("user stopped"));
+    await assert.rejects(pending, (err: Error) => !(err instanceof GroqTimeoutError));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a reply that stalls halfway times out too", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    const body = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'));
+        init.signal?.addEventListener("abort", () => controller.error(init.signal!.reason));
+      },
+    });
+    return new Response(body, { status: 200 });
+  }) as typeof fetch;
+  try {
+    const groq = new GroqClient("key", { firstReply: 1000, streamGap: 100 });
+    const got: string[] = [];
+    await assert.rejects(
+      (async () => {
+        for await (const e of groq.streamChat(["m"], [{ role: "user", content: "hi" }])) if (e.type === "text") got.push(e.text);
+      })(),
+      GroqTimeoutError,
+    );
+    assert.deepEqual(got, ["Hello"]);
   } finally {
     globalThis.fetch = realFetch;
   }

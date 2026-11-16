@@ -90,3 +90,23 @@ test("goes back to thinking after an acknowledgement while the request continues
     hub.close();
   }
 });
+
+test("doesn't stay stuck on listening when nothing comes back", async () => {
+  const hub = new UiHub();
+  const presence = new Presence(hub, { reports: "/r", documents: "/d" }, { stuckMs: 80 });
+  try {
+    presence.listening();
+    assert.equal(hub.state.state, "listening");
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(hub.state.state, "idle");
+    assert.match(hub.state.feed[0].text, /No reply came back/);
+
+    // A running task (say, research) is progress, not a hang.
+    presence.thinking("Research Acme");
+    presence.toolStarted({ id: "1", name: "research", arguments: '{"question":"Acme"}' });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(hub.state.state, "thinking");
+  } finally {
+    hub.close();
+  }
+});
