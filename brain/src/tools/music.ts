@@ -77,6 +77,7 @@ async function playStreaming(platform: Exclude<Platform, "local">, query: string
       const id = await searchYouTube(words, signal);
       if (!id) {
         await shellOpen(`https://${host}/search?q=${encodeURIComponent(words)}`);
+        ctx.status?.("partial");
         return `Couldn't pick a video automatically, so opened ${label(platform)} search results for ${what}.`;
       }
       // Let Jarvis finish speaking so the music doesn't start under her voice.
@@ -93,6 +94,7 @@ async function playStreaming(platform: Exclude<Platform, "local">, query: string
       const id = track ? await findTrackId(track, signal) : null;
       if (!id || !track) {
         await shellOpen(`spotify:search:${encodeURIComponent(words)}`);
+        ctx.status?.("partial");
         return `Couldn't find the exact track on Spotify, so opened Spotify search for ${what}; the user needs to pick it.`;
       }
       await ctx.untilQuiet?.();
@@ -158,12 +160,14 @@ export function musicTools(memory: MemoryService): Tool[] {
       required: ["query"],
     },
     async run(args, ctx) {
-      const query = String(args.query ?? "").trim();
+      // Curly quotes (You’ll) and stray whitespace make catalog and search lookups miss.
+      const query = String(args.query ?? "").replace(/[\u2018\u2019\u201B\u2032]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, " ").trim();
       if (!query) return "Error: nothing to play.";
 
       const platform =
         parsePlatform(args.platform) ?? lastPlatform ?? parsePlatform(memory.store.preference(PREFERENCE_KEY));
       if (!platform) {
+        ctx.status?.("waiting");
         return (
           "No platform chosen and no default saved. Ask the user which one to use (YouTube, YouTube Music, Spotify, " +
           `SoundCloud or their local files). After playing, offer to save it as their default with remember (kind preference, key ${PREFERENCE_KEY}).`

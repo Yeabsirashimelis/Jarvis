@@ -7,7 +7,7 @@ import { GroqError, GroqTimeoutError, RateLimitError, type ChatMessage, type Gro
 import { describe, type MemoryService } from "./memory/index.ts";
 import { systemPrompt } from "./persona.ts";
 import type { BrainMessage } from "./protocol.ts";
-import { looksFailed, type Artifact, type ToolRegistry } from "./tools/registry.ts";
+import { looksFailed, type Artifact, type TaskOutcome, type ToolRegistry } from "./tools/registry.ts";
 import type { ToolRouter } from "./tools/router.ts";
 import { durationSeconds } from "./wav.ts";
 
@@ -32,7 +32,7 @@ export interface AssistantDeps {
   send: (message: BrainMessage) => void;
   memory?: MemoryService;
   /** Called when a tool starts; the returned function is called with its result. */
-  onTool?: (call: ToolCall) => ((result: string) => void) | void;
+  onTool?: (call: ToolCall) => ((result: string, outcome?: TaskOutcome) => void) | void;
   onArtifact?: (artifact: Artifact) => void;
   approvals?: Approvals;
   /** Permanent record of every tool call. */
@@ -313,6 +313,7 @@ export class Assistant {
           const done = this.onTool?.(call);
           const entry = this.activity?.start(call.name, call.arguments, request);
           let result: string;
+          let outcome: TaskOutcome | undefined;
           try {
             result = await this.tools.call(call, {
               signal,
@@ -322,13 +323,14 @@ export class Assistant {
               publish: (artifact) => this.onArtifact?.(artifact),
               requestApproval: (ask) => this.askApproval(live, ask, speak, entry),
               keep: (note) => void (note.trim() && this.notes.push(note.trim())),
+              status: (s) => (outcome = s),
             });
           } catch (err) {
             if (entry !== undefined) this.activity!.finish(entry, signal.aborted ? "Interrupted before it finished." : String(err), true);
             throw err;
           }
-          if (entry !== undefined) this.activity!.finish(entry, result, looksFailed(result));
-          done?.(result);
+          if (entry !== undefined) this.activity!.finish(entry, result, !outcome && looksFailed(result));
+          done?.(result, outcome);
           console.log(`[turn ${live.turn}] ${call.name}(${call.arguments}) -> ${result.slice(0, 200)}`);
           messages.push({ role: "tool", tool_call_id: call.id, content: result });
         }

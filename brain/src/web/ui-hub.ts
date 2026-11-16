@@ -10,7 +10,8 @@ export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
 export interface Task {
   id: number;
   label: string;
-  status: "running" | "done" | "failed";
+  /** waiting: needs the user's answer; partial: done another way than asked. */
+  status: "running" | "done" | "failed" | "waiting" | "partial";
   detail?: string;
   startedAt: string;
 }
@@ -136,10 +137,10 @@ export class UiHub extends EventEmitter<UiEvents> {
     return task.id;
   }
 
-  finishTask(id: number, ok: boolean, detail?: string): void {
+  finishTask(id: number, status: boolean | "waiting" | "partial", detail?: string): void {
     const task = this.snapshot.tasks.find((t) => t.id === id);
     if (!task) return;
-    task.status = ok ? "done" : "failed";
+    task.status = status === true ? "done" : status === false ? "failed" : status;
     if (detail !== undefined) task.detail = detail;
     this.broadcast({ type: "task", task: { ...task } });
   }

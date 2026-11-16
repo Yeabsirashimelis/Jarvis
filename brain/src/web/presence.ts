@@ -176,12 +176,12 @@ export class Presence {
     }
   }
 
-  toolStarted(call: ToolCall): ((result: string) => void) | void {
+  toolStarted(call: ToolCall): ((result: string, outcome?: "waiting" | "partial") => void) | void {
     this.watch();
     const label = taskLabel(call);
     if (!label) return;
     const id = this.hub.startTask(label);
-    return (result) => this.hub.finishTask(id, !failed(result), result.split("\n")[0].slice(0, 160));
+    return (result, outcome) => this.hub.finishTask(id, outcome ?? !failed(result), result.split("\n")[0].slice(0, 160));
   }
 
   artifact(artifact: Artifact): void {

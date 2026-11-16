@@ -17,6 +17,12 @@ export interface ToolContext {
    */
   keep?: (note: string) => void;
   /**
+   * How the task should show on the Command Center when it isn't plainly done
+   * or failed: waiting on the user ("which platform?"), or done another way
+   * (opened a search instead of the exact song).
+   */
+  status?: (status: TaskOutcome) => void;
+  /**
    * Asks the user before doing something that changes the PC. Resolves true
    * only on an explicit yes; silence, a timeout or a cancel all mean no.
    */
@@ -27,6 +33,8 @@ export interface ToolContext {
 export function looksFailed(result: string): boolean {
   return /^(error|not saved|couldn't|no installed app|there is no)/i.test(result.trim());
 }
+
+export type TaskOutcome = "waiting" | "partial";
 
 export interface Artifact {
   kind: "report" | "document";

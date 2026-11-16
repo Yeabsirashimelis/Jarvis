@@ -110,3 +110,17 @@ test("doesn't stay stuck on listening when nothing comes back", async () => {
     hub.close();
   }
 });
+
+test("a tool can mark its task as waiting on the user or partly done", () => {
+  const hub = new UiHub();
+  const presence = new Presence(hub, { reports: "/r", documents: "/d" });
+  try {
+    const call = { id: "1", name: "play_music", arguments: '{"query":"Yellow"}' };
+    presence.toolStarted(call)!("No platform chosen and no default saved.", "waiting");
+    presence.toolStarted(call)!("Couldn't find the exact track on Spotify, so opened Spotify search.", "partial");
+    presence.toolStarted(call)!("Couldn't reach Spotify.");
+    assert.deepEqual(hub.state.tasks.map((t) => t.status), ["waiting", "partial", "failed"]);
+  } finally {
+    hub.close();
+  }
+});

@@ -137,6 +137,10 @@ body.dashboard {
 .task-check { width: 28px; height: 28px; flex: none; border: 2px solid #657c98; border-radius: 50%; display: grid; place-items: center; color: var(--mint); font-size: 16px; }
 .task-row.done .task-check { border-color: var(--mint); box-shadow: 0 0 12px rgba(0, 233, 174, 0.2); }
 .task-row.failed .task-check { border-color: var(--red); color: var(--red); }
+.task-row.waiting .task-check, .task-row.partial .task-check { border-color: var(--amber); color: var(--amber); }
+.task-row.waiting .task-label small, .task-row.partial .task-label small { color: var(--gold-soft); }
+.task-row.partial .progress-track i { width: 100%; background: var(--amber); color: var(--amber); opacity: 0.8; }
+.task-row.waiting .progress-track i { width: 35%; background: var(--amber); color: var(--amber); opacity: 0.6; }
 .task-row.running .task-check { border-color: var(--cyan); border-top-color: transparent; animation: spin 1s linear infinite; }
 .task-main { min-width: 0; flex: 1; }
 .task-label { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; margin-bottom: 7px; }

@@ -74,9 +74,9 @@ function renderTasks() {
   $("tasks").replaceChildren(
     ...(recent.length
       ? recent.map((t) => {
-          const status = t.status === "done" ? "100%" : t.status === "failed" ? "Failed" : "Working…";
+          const status = { done: "100%", failed: "Failed", waiting: "Waiting for you", partial: "Partly done" }[t.status] ?? "Working…";
           return el("div", { className: `task-row ${t.status}`, title: t.detail ?? t.label }, [
-            el("span", { className: "task-check", textContent: t.status === "done" ? "✓" : t.status === "failed" ? "!" : "", ariaHidden: "true" }),
+            el("span", { className: "task-check", textContent: { done: "✓", failed: "!", waiting: "?", partial: "✓" }[t.status] ?? "", ariaHidden: "true" }),
             el("div", { className: "task-main" }, [
               el("div", { className: "task-label" }, [el("span", { textContent: t.label }), el("small", { textContent: status })]),
               el("div", { className: "progress-track" }, [el("i")]),
