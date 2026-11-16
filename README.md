@@ -44,6 +44,7 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   and moves mail to Trash. Nothing is sent or moved until you approve: the
   card shows the sending account, recipients, subject and the full text.
   "Save it as a draft" puts it in your Gmail drafts instead.
+- **Calendar** (Google Calendar, every connected account) — "what's on today?", "am I free Friday afternoon?": Jarvis lists your events and the free time between them. She adds, moves and cancels events after you approve, and warns about clashes. The Command Center's TODAY panel shows the day's events, and ten minutes before a meeting Jarvis tells you out loud (only when she isn't busy talking to you). Say "push it back fifteen minutes" straight after a reminder.
 - **Remember** — facts, people, plans and preferences you mention are saved
   permanently and recalled by meaning ("that job thing"). Say "forget that"
   to remove something. Passwords, PINs and card numbers are never stored.
