@@ -24,6 +24,8 @@ export interface Mail extends MailSummary {
   words: number;
   messageId: string;
   references: string;
+  /** Where replies should go, if the sender set it. */
+  replyTo: string;
   attachments: string[];
 }
 
@@ -54,6 +56,21 @@ export class Gmail {
     this.base = base;
   }
 
+  /** Sends a message built by compose.ts; a threadId keeps a reply in its conversation. */
+  async send(raw: string, threadId?: string, signal?: AbortSignal): Promise<{ id: string; threadId: string }> {
+    return this.get("/messages/send", signal, { method: "POST", body: JSON.stringify({ raw, ...(threadId ? { threadId } : {}) }) });
+  }
+
+  /** Saves it as a draft in Gmail instead, for the user to finish and send. */
+  async draft(raw: string, threadId?: string, signal?: AbortSignal): Promise<{ id: string }> {
+    return this.get("/drafts", signal, { method: "POST", body: JSON.stringify({ message: { raw, ...(threadId ? { threadId } : {}) } }) });
+  }
+
+  /** Moves a message to Trash, where Gmail keeps it for 30 days. */
+  async trash(id: string, signal?: AbortSignal): Promise<void> {
+    await this.get(`/messages/${encodeURIComponent(id)}/trash`, signal, { method: "POST" });
+  }
+
   /** Adds and removes labels on one message; "UNREAD" is how Gmail marks unread mail. */
   async modify(id: string, change: { add?: string[]; remove?: string[] }, signal?: AbortSignal): Promise<void> {
     await this.get(`/messages/${encodeURIComponent(id)}/modify`, signal, {
@@ -64,6 +81,7 @@ export class Gmail {
 
   private async get<T>(path: string, signal?: AbortSignal, init: { method?: string; body?: string } = {}): Promise<T> {
     const headers: Record<string, string> = { Authorization: `Bearer ${await this.token()}` };
+    if (init.method === "POST" && !init.body) init = { ...init, body: "{}" };
     if (init.body) headers["Content-Type"] = "application/json";
     const res = await fetch(`${this.base}${path}`, { ...init, headers, signal });
     if (!res.ok) {
@@ -112,6 +130,7 @@ export class Gmail {
       words: text.split(/\s+/).filter(Boolean).length,
       messageId: header("Message-ID"),
       references: header("References"),
+      replyTo: header("Reply-To"),
       attachments: collect(payload, (p) => (p.filename ? [p.filename] : [])),
     };
   }
