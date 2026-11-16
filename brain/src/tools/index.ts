@@ -6,6 +6,7 @@ import { ResearchLog } from "../research/log.ts";
 import type { MemoryService } from "../memory/index.ts";
 import { appTools } from "./apps.ts";
 import { findPlaces, type Places } from "../files/places.ts";
+import { briefingTools } from "./briefing.ts";
 import { calendarTools } from "./calendar.ts";
 import { documentTools } from "./documents.ts";
 import { fileTools } from "./files.ts";
@@ -29,7 +30,8 @@ export async function createTools(
   const models = [config.chatModel, ...config.fallbackModels];
   const log = new ResearchLog(config.reportsDir);
   let places: Promise<Places> | undefined;
-  return new ToolRegistry().register(
+  const registry = new ToolRegistry();
+  return registry.register(
     ...memoryTools(memory), ...appTools(), ...webTools(), ...mediaTools(), ...musicTools(memory), ...weatherTools(memory),
     ...researchTools({ groq: services.groq, embedder: services.embedder, models, memory, reportsDir: config.reportsDir, log }),
     ...documentTools({ groq: services.groq, models, memory, research: log, documentsDir: config.documentsDir }),
@@ -38,5 +40,6 @@ export async function createTools(
     ...googleTools(services.google, services.baseUrl),
     ...mailTools(services.google),
     ...calendarTools(services.google),
+    ...briefingTools((name, args, ctx) => registry.call({ id: `briefing-${name}`, name, arguments: JSON.stringify(args) }, ctx)),
   );
 }
