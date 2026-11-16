@@ -64,6 +64,12 @@ export const GROUPS: ToolGroup[] = [
     keywords: /\b(e-?mails?|mails?|gmail|inbox|unread|messages?|recruiter|reply|replied|sender|google accounts?|connect|mark (it )?(as )?(read|unread)|send|write (to|back)|draft|forward|archive|trash|respond|answer (her|him|them))\b/i,
     examples: ["any important emails", "did the recruiter write back", "check my work inbox", "read it", "what does it say", "connect my Gmail", "tell her Thursday works", "write to the recruiter", "archive those"],
   },
+  {
+    name: "calendar",
+    tools: ["check_calendar", "add_event", "change_event", "cancel_event"],
+    keywords: /(calendar|schedule|scheduled|agenda|meetings?|appointments?|events?|free|busy|available|book|today|tomorrow|tonight|this (morning|afternoon|evening|week)|next week|monday|tuesday|wednesday|thursday|friday|saturday|sunday|reschedule|move (it|the)|push (it|back)|postpone|cancel|remind)/i,
+    examples: ["what's on today", "am I free Friday afternoon", "what do I have tomorrow", "add a meeting with Sara at 3", "move it to 4", "cancel the dentist", "put the interview in my calendar", "what's my next meeting"],
+  },
 ];
 
 /** Meaning similarity needed to offer a group without a keyword. */

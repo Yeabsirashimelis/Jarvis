@@ -6,6 +6,7 @@ import { ResearchLog } from "../research/log.ts";
 import type { MemoryService } from "../memory/index.ts";
 import { appTools } from "./apps.ts";
 import { findPlaces, type Places } from "../files/places.ts";
+import { calendarTools } from "./calendar.ts";
 import { documentTools } from "./documents.ts";
 import { fileTools } from "./files.ts";
 import { googleTools } from "./google.ts";
@@ -36,5 +37,6 @@ export async function createTools(
     ...shellTools(),
     ...googleTools(services.google, services.baseUrl),
     ...mailTools(services.google),
+    ...calendarTools(services.google),
   );
 }
