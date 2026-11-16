@@ -129,6 +129,40 @@ function renderMail(mail) {
   badge.textContent = mail.unread > 99 ? "99+" : String(mail.unread);
 }
 
+// --- Today: calendar ----------------------------------------------------------
+
+const MAX_EVENTS = 3;
+let agenda = null;
+
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+function renderAgenda(next = agenda) {
+  agenda = next;
+  const list = $("events");
+  if (!agenda) {
+    list.replaceChildren(el("p", { className: "muted-note" }, ["Connect Google in ", el("a", { href: "/accounts.html", textContent: "Accounts" }), " to see today's events."]));
+    return;
+  }
+  const now = Date.now();
+  const left = agenda.events.filter((e) => Date.parse(e.end) > now);
+  if (left.length === 0) {
+    list.replaceChildren(el("p", { className: "muted-note", textContent: agenda.events.length ? "Nothing else on today." : "Nothing on your calendar today." }));
+    return;
+  }
+  const rows = left.slice(0, MAX_EVENTS).map((e) => {
+    const on = !e.allDay && Date.parse(e.start) <= now;
+    const when = e.allDay ? "All day" : on ? `Now, until ${clock(e.end)}` : `${clock(e.start)}–${clock(e.end)}`;
+    return el("div", { className: `event-row${on ? " now" : ""}`, title: [e.title, e.location, e.account].filter(Boolean).join(" · ") }, [
+      el("i"),
+      el("div", {}, [el("span", { textContent: e.location ? `${when} · ${e.location}` : when }), el("strong", { textContent: e.title })]),
+    ]);
+  });
+  if (left.length > MAX_EVENTS) rows.push(el("p", { className: "muted-note", textContent: `+${left.length - MAX_EVENTS} more today` }));
+  list.replaceChildren(...rows);
+}
+// Events start and end while the page sits open.
+setInterval(() => renderAgenda(), 60_000);
+
 // --- Last report --------------------------------------------------------------
 
 function renderReport(report) {
@@ -295,6 +329,7 @@ function connect() {
         renderTasks();
         renderStats(m.stats);
         renderMail(m.mail);
+        renderAgenda(m.agenda);
         renderReport(m.report);
         setState(m.state);
         renderLink();
@@ -320,6 +355,9 @@ function connect() {
         break;
       case "mail":
         renderMail(m.mail);
+        break;
+      case "agenda":
+        renderAgenda(m.agenda);
         break;
       case "report":
         renderReport(m.report);
