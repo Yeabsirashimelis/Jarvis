@@ -3,7 +3,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import type { ActivityEntry } from "../activity.ts";
 import type { ApprovalRequest } from "../approvals.ts";
 import type { GoogleStatus } from "../google/accounts.ts";
-import type { MailSummary, ReportSummary } from "./panels.ts";
+import type { AgendaSummary, MailSummary, ReportSummary } from "./panels.ts";
 
 export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
 
@@ -55,6 +55,8 @@ export interface Snapshot {
   mail: MailSummary | null;
   /** The newest research report, for the LAST REPORT panel. */
   report: ReportSummary | null;
+  /** Today's calendar events, for the TODAY panel. */
+  agenda: AgendaSummary | null;
 }
 
 export type UiMessage =
@@ -72,6 +74,7 @@ export type UiMessage =
   | { type: "google"; status: GoogleStatus }
   | { type: "mail"; mail: MailSummary | null }
   | { type: "report"; report: ReportSummary | null }
+  | { type: "agenda"; agenda: AgendaSummary | null }
   /** The answer to one page's Google request, sent only to that page. */
   | { type: "google_result"; ok: boolean; message: string };
 
@@ -100,7 +103,7 @@ const KEEP_ACTIVITY = 8;
  */
 export class UiHub extends EventEmitter<UiEvents> {
   readonly wss = new WebSocketServer({ noServer: true });
-  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [], google: null, mail: null, report: null };
+  private snapshot: Snapshot = { state: "idle", coreConnected: false, chat: [], tasks: [], feed: [], stats: null, approvals: [], activity: [], google: null, mail: null, report: null, agenda: null };
   private nextTaskId = 1;
 
   constructor() {
@@ -186,6 +189,11 @@ export class UiHub extends EventEmitter<UiEvents> {
   setMail(mail: MailSummary | null): void {
     this.snapshot.mail = mail;
     this.broadcast({ type: "mail", mail });
+  }
+
+  setAgenda(agenda: AgendaSummary | null): void {
+    this.snapshot.agenda = agenda;
+    this.broadcast({ type: "agenda", agenda });
   }
 
   setReport(report: ReportSummary | null): void {

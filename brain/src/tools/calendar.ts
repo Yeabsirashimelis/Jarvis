@@ -276,3 +276,11 @@ export function calendarTools(google: GoogleAccounts, options: CalendarToolsOpti
     },
   ];
 }
+
+export const CALENDAR_TOOLS = ["check_calendar", "add_event", "change_event", "cancel_event"];
+
+/** "A reminder, sir: Dentist starts in 10 minutes, at Bole." */
+export function reminderText(event: { title: string; location: string }, minutes: number, userTitle: string): string {
+  const when = minutes <= 1 ? "in a minute" : `in ${minutes} minutes`;
+  return `A reminder, ${userTitle}: ${event.title} starts ${when}${event.location ? `, at ${event.location}` : ""}.`;
+}

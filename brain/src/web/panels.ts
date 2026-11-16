@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { GoogleAccounts } from "../google/accounts.ts";
+import { Calendar } from "../google/calendar.ts";
 import { Gmail } from "../google/gmail.ts";
 import type { Report } from "../research/report.ts";
 
@@ -76,5 +77,118 @@ export function watchMail(
   return () => {
     clearInterval(timer);
     google.off("changed", onAccounts);
+  };
+}
+
+/** One of today's events, as the TODAY panel shows it. */
+export interface AgendaItem {
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location: string;
+  account: string;
+}
+
+export interface AgendaSummary {
+  /** All of today's events, in order; the panel dims the ones that are over. */
+  events: AgendaItem[];
+  checkedAt: string;
+}
+
+export interface CalendarWatchOptions {
+  everyMs?: number;
+  tickMs?: number;
+  /** How long before an event to remind the user. */
+  leadMinutes?: number;
+  calendar?: (email: string) => Calendar;
+  now?: () => Date;
+}
+
+/**
+ * Keeps today's events for the TODAY panel, read straight from Google Calendar
+ * (no model) every few minutes, and calls `remind` shortly before each timed
+ * event. `remind` returns false when Jarvis can't speak right now; it is then
+ * tried again on the next tick until the event starts.
+ */
+export function watchCalendar(
+  google: GoogleAccounts,
+  onChange: (agenda: AgendaSummary | null) => void,
+  remind: (event: AgendaItem, minutes: number) => boolean,
+  options: CalendarWatchOptions = {},
+): { stop: () => void; refresh: () => void } {
+  const calendarFor = options.calendar ?? ((email: string) => new Calendar(() => google.token(email)));
+  const now = options.now ?? (() => new Date());
+  const leadMs = (options.leadMinutes ?? 10) * 60_000;
+  let events: (AgendaItem & { key: string; busy: boolean })[] = [];
+  const reminded = new Set<string>();
+  let running = false;
+  let again = false;
+
+  const check = async () => {
+    if (running) return void (again = true);
+    running = true;
+    try {
+      const accounts = google.status().accounts.filter((a) => a.calendar && a.healthy);
+      if (accounts.length === 0) {
+        events = [];
+        return onChange(null);
+      }
+      const today = now();
+      const from = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+      const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 1);
+      const found = await Promise.all(
+        accounts.map(async (a) => {
+          const cal = calendarFor(a.email);
+          const calendars = await cal.calendars();
+          const lists = await Promise.all(calendars.map((c) => cal.events(c, from, to)));
+          return lists.flat().map((e) => ({
+            key: `${a.email}/${e.id}@${e.start.toISOString()}`,
+            title: e.title,
+            start: e.start.toISOString(),
+            end: e.end.toISOString(),
+            allDay: e.allDay,
+            location: e.location,
+            account: a.label,
+            busy: e.busy,
+          }));
+        }),
+      );
+      events = found.flat().sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+      onChange({ events: events.map(({ key, busy, ...item }) => item), checkedAt: new Date().toISOString() });
+      tick();
+    } catch (err) {
+      // Keep the last list; the next check may well work.
+      console.warn(`[calendar] couldn't read today's events: ${(err as Error).message}`);
+    } finally {
+      running = false;
+      if (again) {
+        again = false;
+        void check();
+      }
+    }
+  };
+
+  const tick = () => {
+    const at = now().getTime();
+    for (const e of events) {
+      const left = Date.parse(e.start) - at;
+      if (e.allDay || !e.busy || reminded.has(e.key) || left <= 0 || left > leadMs) continue;
+      if (remind(e, Math.max(1, Math.round(left / 60_000)))) reminded.add(e.key);
+    }
+  };
+
+  void check();
+  const refresher = setInterval(() => void check(), options.everyMs ?? 5 * 60_000);
+  const ticker = setInterval(tick, options.tickMs ?? 30_000);
+  const onAccounts = () => void check();
+  google.on("changed", onAccounts);
+  return {
+    refresh: () => void check(),
+    stop: () => {
+      clearInterval(refresher);
+      clearInterval(ticker);
+      google.off("changed", onAccounts);
+    },
   };
 }
