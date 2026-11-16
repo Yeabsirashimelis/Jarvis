@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { CoreServer } from "./server.ts";
 import { googleRoutes } from "./google/pages.ts";
+import { BriefingOffer, offerText } from "./briefing-offer.ts";
 import { CALENDAR_TOOLS, reminderText } from "./tools/calendar.ts";
 import { newestReport, watchCalendar, watchMail, type AgendaItem } from "./web/panels.ts";
 import { createAssistant, createGoogle } from "./setup.ts";
@@ -23,12 +24,31 @@ const google = createGoogle(config);
 hub.setGoogle(google.status());
 google.on("changed", (status) => hub.setGoogle(status));
 
+// Once a day, after the user's first conversation, Jarvis offers a rundown of the day.
+const briefing = new BriefingOffer(config.dataDir);
+let heardUser = false;
+const offerBriefing = (triesLeft = 30) => {
+  if (!briefing.due()) return;
+  if (hub.state.coreConnected && hub.state.state === "idle" && assistant.announce(offerText(config.userTitle), ["daily_briefing"])) {
+    briefing.done();
+    return;
+  }
+  // Still speaking or busy: try again shortly.
+  if (triesLeft > 0) setTimeout(() => offerBriefing(triesLeft - 1), 1000).unref();
+};
+
 const assistant = await createAssistant(config, {
   send: (message) => {
     core.send(message);
     presence.sent(message);
+    // Not after a question of hers: that answer comes first.
+    if (message.type === "reply_end" && heardUser && !message.listen) {
+      heardUser = false;
+      if (briefing.due()) setTimeout(() => offerBriefing(), 1500).unref();
+    }
   },
   onTool: (call) => {
+    if (call.name === "daily_briefing") briefing.done();
     const done = presence.toolStarted(call);
     if (!CALENDAR_TOOLS.includes(call.name)) return done;
     // Show a change on the TODAY panel straight away.
@@ -63,10 +83,14 @@ core.on("listening", () => presence.listening());
 core.on("cancelled", () => presence.cancelled());
 core.on("level", (mic, voice) => hub.level(mic, voice));
 core.on("interrupt", () => assistant.bargeIn());
-core.on("utterance", (turn, pcm) => void assistant.handleUtterance(turn, pcm));
+core.on("utterance", (turn, pcm) => {
+  heardUser = true;
+  void assistant.handleUtterance(turn, pcm);
+});
 
 // Typed requests from the Command Center are answered (and spoken) like speech.
 hub.on("say", (text) => {
+  heardUser = true;
   presence.thinking(text);
   void assistant.handleText(core.currentTurn, text);
 });
