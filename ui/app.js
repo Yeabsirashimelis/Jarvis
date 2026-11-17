@@ -45,6 +45,8 @@ function setState(state) {
   view.state = state;
   renderStateLabel();
   core.setState(state);
+  // Stop only matters while she is busy.
+  $("stop").hidden = state !== "thinking" && state !== "speaking";
   if (state === "listening") $("caption").textContent = "I'm listening…";
 }
 
@@ -74,13 +76,11 @@ function renderTasks() {
   $("tasks").replaceChildren(
     ...(recent.length
       ? recent.map((t) => {
-          const status = { done: "100%", failed: "Failed", waiting: "Waiting for you", partial: "Partly done" }[t.status] ?? "Working…";
+          const status = { done: "100%", failed: "Failed", waiting: "Waiting", partial: "Partly", cancelled: "Cancelled" }[t.status] ?? "…";
           return el("div", { className: `task-row ${t.status}`, title: t.detail ?? t.label }, [
-            el("span", { className: "task-check", textContent: { done: "✓", failed: "!", waiting: "?", partial: "✓" }[t.status] ?? "", ariaHidden: "true" }),
-            el("div", { className: "task-main" }, [
-              el("div", { className: "task-label" }, [el("span", { textContent: t.label }), el("small", { textContent: status })]),
-              el("div", { className: "progress-track" }, [el("i")]),
-            ]),
+            el("span", { className: "task-check", textContent: { done: "✓", failed: "!", waiting: "?", partial: "✓", cancelled: "×" }[t.status] ?? "", ariaHidden: "true" }),
+            el("div", { className: "task-main" }, [el("div", { className: "task-label", textContent: t.label }), el("div", { className: "progress-track" }, [el("i")])]),
+            el("small", { className: "task-pct", textContent: status }),
           ]);
         })
       : [el("p", { className: "muted-note", textContent: "Nothing yet. Ask Jarvis to do something." })]),
@@ -90,6 +90,18 @@ function renderTasks() {
 // --- Feed ---------------------------------------------------------------------
 
 const MAX_FEED = 12;
+const FEED_ICONS = { done: "i-check", attention: "i-warn", report: "i-doc", info: "i-info" };
+
+/** An icon from the sprite in index.html. */
+function icon(id, className) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", className);
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+  use.setAttribute("href", `#${id}`);
+  svg.append(use);
+  return svg;
+}
 
 function addFeed(item, prepend = true) {
   const list = $("feed");
@@ -99,7 +111,8 @@ function addFeed(item, prepend = true) {
   const text = item.link
     ? el("span", {}, [item.text, " · ", el("a", { href: item.link, target: "_blank", rel: "noopener", textContent: "Open" })])
     : el("span", { textContent: item.text });
-  const row = el("li", { className: `feed-row ${item.kind}` }, [el("time", { textContent: time(item.at) }), el("i", { className: "feed-icon" }), text]);
+  const kind = item.link ? "report" : item.kind;
+  const row = el("li", { className: `feed-row ${kind}` }, [el("time", { textContent: time(item.at) }), icon(FEED_ICONS[kind] ?? "i-info", "feed-icon"), text]);
   if (item.key) row.dataset.key = item.key;
   if (prepend) list.prepend(row);
   else list.append(row);
@@ -122,7 +135,7 @@ function renderMail(mail) {
     return;
   }
   $("mail-number").textContent = String(mail.unread);
-  $("mail-caption").textContent = mail.unread === 1 ? "Unread mail" : "Unread mails";
+  $("mail-caption").textContent = mail.unread === 1 ? "Unread Mail" : "Unread Mails";
   $("mail-count").href = "https://mail.google.com/";
   $("mail-count").title = `Unread mail worth a look, last 14 days, ${mail.accounts} account${mail.accounts === 1 ? "" : "s"}`;
   badge.hidden = mail.unread === 0;
@@ -221,8 +234,11 @@ function addApproval(request) {
 
 function renderNeedsOk() {
   const count = $("approvals").children.length;
-  $("needs-ok").hidden = count === 0;
-  $("needs-ok-text").textContent = `${count} needs your OK`;
+  const bell = $("needs-ok");
+  bell.classList.toggle("alert", count > 0);
+  bell.title = count ? `${count} waiting for your OK` : "Nothing waiting for your OK";
+  $("needs-ok-text").hidden = count === 0;
+  $("needs-ok-text").textContent = String(count);
 }
 
 function removeApproval(id) {
@@ -236,17 +252,25 @@ function removeApproval(id) {
 // Each voice is scaled against its own recent peak.
 const loudness = { mic: new Loudness(), voice: new Loudness() };
 
-/** 31 bars: the newest loudness in the middle, older values spreading outward. */
+/**
+ * 41 bars like amber-voice-waveform.svg: the newest loudness in the middle,
+ * older values spreading outward, tapering toward the ends.
+ */
+const WAVE_BARS = 41;
+const WAVE_MID = (WAVE_BARS - 1) / 2;
 const wave = {
-  bars: Array.from({ length: 31 }, () => $("wave").appendChild(document.createElement("i"))),
-  history: new Array(16).fill(0),
+  bars: Array.from({ length: WAVE_BARS }, () => $("wave").appendChild(document.createElement("i"))),
+  history: new Array(WAVE_MID + 1).fill(0),
   push(value) {
-    this.history = [Math.min(1, Math.max(0, value)), ...this.history].slice(0, 16);
+    this.history = [Math.min(1, Math.max(0, value)), ...this.history].slice(0, WAVE_MID + 1);
     const now = performance.now();
     this.bars.forEach((bar, i) => {
-      const age = Math.abs(i - 15);
-      const shape = 0.7 + 0.3 * Math.sin(i * 1.9 + now / 110);
-      bar.style.transform = `scaleY(${Math.max(0.1, (this.history[age] ?? 0) * shape)})`;
+      const age = Math.abs(i - WAVE_MID);
+      const taper = 1 - (age / (WAVE_MID + 1)) ** 2 * 0.7;
+      const shape = 0.65 + 0.35 * Math.sin(i * 1.9 + now / 110);
+      // A gently moving resting shape while she listens or speaks; the voice rides on top.
+      const rest = 0.1 + 0.32 * taper ** 2 * (0.55 + 0.45 * Math.sin(i * 1.3 + now / 240));
+      bar.style.transform = `scaleY(${Math.max(rest, (this.history[age] ?? 0) * shape * taper)})`;
     });
   },
 };
@@ -254,12 +278,13 @@ const wave = {
 // --- System gauges --------------------------------------------------------------
 
 function gauge(label, percent, color) {
+  const ring = el("div", { className: `gauge ${percent >= 90 ? "hot" : color}` });
   const item = el("div", { className: "gauge-item", title: `${label}: ${percent}%` }, [
-    el("div", { className: `gauge ${percent >= 90 ? "hot" : color}` }, [el("div", { className: "gauge-inner", textContent: `${percent}%` })]),
+    el("div", { className: "gauge-wrap" }, [ring, el("div", { className: "gauge-value" }, [String(percent), el("small", { textContent: "%" })])]),
     el("span", { textContent: label }),
   ]);
   // Set after insertion so the ring animates to its value.
-  requestAnimationFrame(() => item.firstChild.style.setProperty("--value", `${percent * 3.6}deg`));
+  requestAnimationFrame(() => ring.style.setProperty("--value", `${percent * 3.6}deg`));
   return item;
 }
 
@@ -279,6 +304,7 @@ function renderLink() {
   const side = $("sidebar-status");
   pill.classList.remove("partial", "offline");
   side.classList.toggle("offline", !view.online);
+  side.classList.toggle("partial", view.online && !view.coreConnected);
   core.setOffline(!view.online);
   $("mic").disabled = !view.online || !view.coreConnected;
   if (!view.online) {
@@ -395,8 +421,12 @@ $("talk-form").addEventListener("submit", (event) => {
   if (!text || socket?.readyState !== WebSocket.OPEN) return;
   send({ type: "say", text });
   input.value = "";
+  $("send").hidden = true;
 });
+// The send arrow shows once there is something to send; Enter works either way.
+$("talk-input").addEventListener("input", (event) => ($("send").hidden = !event.target.value.trim()));
 $("stop").addEventListener("click", () => send({ type: "stop" }));
+$("power").addEventListener("click", () => send({ type: "stop" }));
 $("mic").addEventListener("click", () => send({ type: "listen" }));
 
 function tick() {
