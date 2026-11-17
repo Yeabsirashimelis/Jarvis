@@ -49,6 +49,12 @@ export const GROUPS: ToolGroup[] = [
     examples: ["research Acme Corp", "tell me everything about this company", "write a cover letter", "make a PDF summary of that research"],
   },
   {
+    name: "lookup",
+    tools: ["web_answer"],
+    keywords: /\b(who (won|is|was|are)|what happened|score|scores|match|game last night|price of|how much is|exchange rate|dollar rate|birr|stock|bitcoin|latest|news|headlines|when (is|does|did|was)|look up|google it|search for|release date|population|capital of)\b/i,
+    examples: ["who won the Arsenal game last night", "what's the dollar rate today", "when does the iPhone event start", "what's the latest on the election", "who is the CEO of OpenAI", "how much is bitcoin"],
+  },
+  {
     name: "files",
     tools: ["find_files", "list_folder", "open_file", "show_in_folder", "create_folder", "rename_file", "move_files", "copy_files", "delete_files"],
     keywords: /\b(files?|folders?|downloads|desktop|documents|pictures|photos|videos|cv|resume|pdf|installers?|rename|move|copy|delete|trash|recycle|clean ?up|organi[sz]e|space|zip)\b/i,
