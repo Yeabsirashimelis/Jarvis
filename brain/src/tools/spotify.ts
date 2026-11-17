@@ -5,6 +5,7 @@
  * endpoint; `spotify:track:<id>:play` then starts it, on free accounts too.
  */
 
+import { searchWeb } from "../research/search.ts";
 import { baseTitle, normalize, type Track } from "./catalog.ts";
 import { powershell, shellOpen } from "./windows.ts";
 
@@ -46,14 +47,10 @@ export async function findTrackId(track: Track, signal?: AbortSignal): Promise<s
 }
 
 async function searchTrackId(track: Track, signal?: AbortSignal): Promise<string | null> {
-  const query = `site:open.spotify.com/track ${track.title} ${track.artist}`;
-  const res = await fetch(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
-    headers: { "User-Agent": "Mozilla/5.0" },
-    signal,
-  });
-  // Errors and empty pages are usually momentary; throwing lets the caller retry.
-  if (!res.ok) throw new Error(`search returned ${res.status}`);
-  const ids = trackIds(await res.text());
+  // Google (Serper) finds exact track pages best; the others follow if it can't.
+  const { results } = await searchWeb(`${track.title} ${track.artist}`, { site: "open.spotify.com/track", prefer: "serper", max: 6 }, signal);
+  // Empty results are usually momentary; throwing lets the caller retry.
+  const ids = trackIds(results.map((r) => r.url).join(" "));
   if (ids.length === 0) throw new Error("search returned no Spotify links");
 
   for (const id of ids.slice(0, 5)) {
