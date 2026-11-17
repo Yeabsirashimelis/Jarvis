@@ -290,12 +290,17 @@ export class GroqClient {
   }
 
   /** Transcribes 16 kHz mono PCM. */
-  async transcribe(model: string, pcm: Buffer, signal?: AbortSignal): Promise<string> {
+  /**
+   * `prompt` primes Whisper with words it should expect ("RAM", "Spotify",
+   * the user's city), which it would otherwise hear as "rum" or "Spockify".
+   */
+  async transcribe(model: string, pcm: Buffer, signal?: AbortSignal, prompt?: string): Promise<string> {
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array(pcmToWav(pcm))], { type: "audio/wav" }), "utterance.wav");
     form.append("model", model);
     form.append("language", "en");
     form.append("response_format", "json");
+    if (prompt) form.append("prompt", prompt);
 
     const guard = watchdog(signal, "Transcribing what you said", this.timeouts.transcribe);
     try {
