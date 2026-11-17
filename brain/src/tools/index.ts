@@ -35,7 +35,7 @@ export async function createTools(
   return registry.register(
     ...memoryTools(memory), ...appTools(), ...webTools(), ...mediaTools(), ...musicTools(memory), ...weatherTools(memory),
     ...researchTools({ groq: services.groq, embedder: services.embedder, models, memory, reportsDir: config.reportsDir, log }),
-    ...lookupTools(),
+    ...lookupTools({ embedder: services.embedder }),
     ...documentTools({ groq: services.groq, models, memory, research: log, documentsDir: config.documentsDir }),
     ...fileTools({ places: () => (places ??= findPlaces()) }),
     ...shellTools(),

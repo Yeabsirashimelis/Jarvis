@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lookupTools } from "../tools/lookup.ts";
-import { searchWeb, serper, tavily, type ProviderName, type SearchOptions } from "./search.ts";
+import { resetCooldowns, searchWeb, serper, tavily, type ProviderName, type SearchOptions } from "./search.ts";
 
 const fake = (name: ProviderName, outcome: "ok" | "empty" | "fail" | "nokey", seen: string[]) => ({
   name,
@@ -24,6 +24,23 @@ test("falls through providers that fail, find nothing or have no key", async () 
   assert.deepEqual(seen, ["serper", "tavily"], "the preferred one goes first");
 
   await assert.rejects(searchWeb("q", {}, undefined, [fake("tavily", "fail", [])]), /web search failed \(tavily: 432 plan limit\)/);
+});
+
+test("a provider that refuses (blocked region, out of searches) rests instead of being retried every time", async () => {
+  resetCooldowns();
+  const seen: string[] = [];
+  const blocked = {
+    ...fake("tavily", "ok", seen),
+    async search() {
+      seen.push("tavily");
+      throw Object.assign(new Error("api.tavily.com returned 403"), { status: 403 });
+    },
+  };
+  const providers = [blocked, fake("serper", "ok", seen)];
+  await searchWeb("q", {}, undefined, providers);
+  await searchWeb("q", {}, undefined, providers);
+  assert.deepEqual(seen, ["tavily", "serper", "serper"]);
+  resetCooldowns();
 });
 
 /** Swaps in a fake fetch that records the request and answers with `reply`. */
@@ -78,8 +95,31 @@ test("web_answer gives the answer with a few short sources", async () => {
     answer: "Arsenal won 2-1.",
     results: Array.from({ length: 6 }, (_, i) => ({ title: `Report ${i}`, url: `https://www.site${i}.com/a`, snippet: long })),
   });
-  const out = await lookupTools(search)[0].run({ query: "arsenal score", recent: "day" }, { signal: new AbortController().signal });
+  const out = await lookupTools({ search })[0].run({ query: "arsenal score" }, { signal: new AbortController().signal });
   assert.match(out, /^Search answer \(check it against the sources\): Arsenal won 2-1\./);
-  assert.equal(out.match(/^- Report/gm)?.length, 4);
-  assert.match(out, /- Report 0 \(site0\.com\): x{300}…/);
+  assert.equal(out.match(/^- Report/gm)?.length, 5);
+  assert.match(out, /- Report 0 \(site0\.com\): x{250}…/);
+});
+
+test("web_answer reads the top pages and keeps the passages about the question", async () => {
+  const search = async () => ({
+    provider: "serper" as const,
+    results: [
+      { title: "Arsenal results", url: "https://www.livescore.com/arsenal", snippet: "Catch up on the latest Arsenal results." },
+      { title: "Unreadable", url: "https://blocked.example/x", snippet: "…" },
+    ],
+  });
+  const page = {
+    url: "https://www.livescore.com/arsenal",
+    title: "Arsenal",
+    text: `${"Cookie settings and newsletter sign-up. ".repeat(18)}\n\nArsenal 1-0 Hull on Saturday, Odegaard scored the winner.`,
+  };
+  // A toy embedder: "arsenal" texts point one way, everything else the other.
+  const embedder = { embed: async (t: string) => (/arsenal/i.test(t) && !/cookie/i.test(t) ? new Float32Array([1, 0]) : new Float32Array([0.05, 1])) };
+  const out = await lookupTools({ search, embedder, fetchPage: async (url) => (url.includes("livescore") ? page : null) })[0].run(
+    { query: "Arsenal last match result" },
+    { signal: new AbortController().signal },
+  );
+  assert.match(out, /^From the top pages:\n- \(livescore\.com\) Arsenal 1-0 Hull on Saturday/);
+  assert.doesNotMatch(out, /Cookie settings/);
 });
