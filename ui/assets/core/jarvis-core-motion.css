@@ -1,0 +1,13 @@
+.jarvis-core { position:relative; isolation:isolate; }
+.jarvis-core__orbit--blue { animation: jarvis-orbit 34s linear infinite; transform-origin:50% 50%; }
+.jarvis-core__orbit--amber { animation: jarvis-orbit-reverse 48s linear infinite; transform-origin:50% 50%; }
+.jarvis-core__ticks { animation: jarvis-orbit 110s linear infinite; transform-origin:50% 50%; }
+.jarvis-core__lens { animation: jarvis-pulse 3.2s ease-in-out infinite; transform-origin:50% 50%; }
+.jarvis-core__particles { animation: jarvis-drift 12s ease-in-out infinite alternate; }
+.jarvis-core__beam { animation: jarvis-beam 2.8s ease-in-out infinite; }
+@keyframes jarvis-orbit { to { transform:rotate(360deg); } }
+@keyframes jarvis-orbit-reverse { to { transform:rotate(-360deg); } }
+@keyframes jarvis-pulse { 0%,100% { opacity:.82; transform:scale(.96); } 50% { opacity:1; transform:scale(1.06); } }
+@keyframes jarvis-drift { from { transform:translateY(0); opacity:.65; } to { transform:translateY(-8px); opacity:1; } }
+@keyframes jarvis-beam { 0%,100% { opacity:.55; } 50% { opacity:.95; } }
+@media (prefers-reduced-motion:reduce) { .jarvis-core *, .jarvis-core *::before { animation:none!important; transition:none!important; } }
