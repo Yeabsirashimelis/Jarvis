@@ -13,7 +13,21 @@ const STATE_LABELS = {
 };
 
 const view = { state: "idle", tasks: [], coreConnected: false, online: false };
-const core = new Core($("core"));
+/** The 3D core, or the flat SVG one where WebGL isn't available. */
+async function createCore(stage) {
+  try {
+    const { Core3D } = await import("./core3d.js");
+    return new Core3D(stage);
+  } catch (err) {
+    console.warn("3D core unavailable, using the flat one:", err);
+    stage.classList.remove("webgl");
+    stage.querySelector(".core-canvas")?.remove();
+    return new Core(stage);
+  }
+}
+const core = await createCore($("core"));
+// Handy from the browser console when tuning the core.
+globalThis.jarvisCore = core;
 
 function time(iso) {
   return new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });

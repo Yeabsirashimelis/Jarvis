@@ -223,6 +223,14 @@ body.dashboard {
   --level: 0; --glow: 0.5;
   position: relative; width: min(100%, 60vh, 660px); aspect-ratio: 1 / 0.93; flex: none;
 }
+/* The 3D core draws on black; "screen" lets the page (map, glow) show through it. */
+.core-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; mix-blend-mode: screen;
+  /* Fade the edges so the bloom's faint haze never shows the canvas as a box. */
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%); mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 72%, transparent 100%);
+}
+.core-stage.webgl .core-layers, .core-stage.webgl .core-platform, .core-stage.webgl .core-beam { display: none; }
+.core-stage.webgl { width: min(100%, 66vh, 760px); }
 .core-glow {
   position: absolute; left: 50%; top: 40%; width: 90%; height: 80%; translate: -50% -50%; border-radius: 50%;
   background: radial-gradient(circle, rgba(255, 170, 70, calc(0.08 + var(--glow) * 0.12)) 0 12%, rgba(20, 120, 255, calc(0.12 + var(--glow) * 0.14)) 35%, transparent 68%);
