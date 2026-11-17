@@ -77,8 +77,26 @@ async function postJson(url: string, headers: Record<string, string>, body: unkn
     body: JSON.stringify(body),
     signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
   });
-  if (!res.ok) throw new Error(`${new URL(url).hostname} returned ${res.status}: ${(await res.text()).slice(0, 120)}`);
+  if (!res.ok) {
+    const error = new Error(`${new URL(url).hostname} returned ${res.status}: ${(await res.text()).replace(/\s+/g, " ").slice(0, 120)}`);
+    (error as Error & { status?: number }).status = res.status;
+    throw error;
+  }
   return res.json();
+}
+
+/**
+ * Refused (blocked region, bad key) or out of free searches: these won't fix
+ * themselves within seconds, so the provider is skipped for a while rather
+ * than costing every search a wasted round trip.
+ */
+const COOLDOWN_STATUSES = new Set([401, 402, 403, 429, 432, 433]);
+const COOLDOWN_MS = 3 * 60 * 60_000;
+const resting = new Map<ProviderName, number>();
+
+/** For tests: forget which providers are resting. */
+export function resetCooldowns(): void {
+  resting.clear();
 }
 
 export const tavily: Provider = {
@@ -173,6 +191,7 @@ export async function searchWeb(
   const problems: string[] = [];
   for (const provider of order) {
     if (!provider.available()) continue;
+    if ((resting.get(provider.name) ?? 0) > Date.now()) continue;
     try {
       const found = await provider.search(query, options, signal);
       if (found.results.length > 0 || found.answer) return { ...found, provider: provider.name };
@@ -180,7 +199,13 @@ export async function searchWeb(
     } catch (err) {
       if (signal?.aborted) throw err;
       // Out of free searches, a bad key or a blip: the next provider takes over.
-      console.warn(`[search] ${provider.name} failed: ${(err as Error).message}`);
+      const status = (err as { status?: number }).status;
+      if (status && COOLDOWN_STATUSES.has(status)) {
+        resting.set(provider.name, Date.now() + COOLDOWN_MS);
+        console.warn(`[search] ${provider.name} refused (${status}); skipping it for 3 hours`);
+      } else {
+        console.warn(`[search] ${provider.name} failed: ${(err as Error).message}`);
+      }
       problems.push(`${provider.name}: ${(err as Error).message}`);
     }
   }
