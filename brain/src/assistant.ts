@@ -237,6 +237,14 @@ export class Assistant {
         this.send({ type: "reply_end", turn });
         return;
       }
+      if (err instanceof GroqError && err.status === 403) {
+        // Groq refuses some networks, VPNs above all; silence would leave the user guessing.
+        console.warn(`[turn ${turn}] Groq refused this network: ${err.message}`);
+        this.send({ type: "speak", turn, text: `I can't reach my language service from this network, ${this.config.userTitle}. If a VPN is on, please turn it off.` });
+        this.send({ type: "error", message: "Groq refused this network (403). A VPN is the usual cause." });
+        this.send({ type: "reply_end", turn });
+        return;
+      }
       console.error(`[turn ${turn}]`, err);
       this.send({ type: "error", message: err instanceof Error ? err.message : String(err) });
       this.send({ type: "reply_end", turn });

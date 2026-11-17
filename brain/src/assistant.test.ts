@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ActivityLog } from "./activity.ts";
 import { Assistant, secondReplyAt } from "./assistant.ts";
 import type { Config } from "./config.ts";
-import { RateLimitError, type ChatEvent, type ChatMessage, type GroqClient } from "./groq.ts";
+import { GroqError, RateLimitError, type ChatEvent, type ChatMessage, type GroqClient } from "./groq.ts";
 import type { Embedder } from "./memory/embedder.ts";
 import { MemoryService } from "./memory/index.ts";
 import { MemoryStore } from "./memory/store.ts";
@@ -514,4 +514,16 @@ test("announces on the core's current turn, but not over a pending question", as
   assert.equal(assistant.announce("A reminder, sir: Dentist starts in 10 minutes."), false);
   assistant.interrupt();
   await request;
+});
+
+test("says so out loud when Groq refuses the network, as it does behind many VPNs", async () => {
+  const sent: BrainMessage[] = [];
+  const groq = fakeGroq("What time is it?", []);
+  groq.transcribe = async () => {
+    throw new GroqError(403, '{"error":{"message":"Access denied. Please check your network settings."}}');
+  };
+  const assistant = new Assistant({ config, groq, tools: new ToolRegistry(), send: (m) => sent.push(m) });
+  await assistant.handleUtterance(1, oneSecond);
+  assert.deepEqual(sent[0], { type: "speak", turn: 1, text: "I can't reach my language service from this network, sir. If a VPN is on, please turn it off." });
+  assert.equal(sent.at(-1)?.type, "reply_end");
 });
