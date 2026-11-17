@@ -102,6 +102,19 @@ export class ToolRouter {
     this.groups = groups;
   }
 
+  /** Group names a model can ask for (memory is always offered). */
+  groupNames(): string[] {
+    return this.groups.filter((g) => g.name !== "memory").map((g) => g.name);
+  }
+
+  /** The tools of one group and the groups it brings along, or none for an unknown name. */
+  groupTools(name: string): string[] {
+    const group = this.groups.find((g) => g.name === name);
+    if (!group) return [];
+    const extra = (group.with ?? []).flatMap((n) => this.groups.find((g) => g.name === n)?.tools ?? []);
+    return [...group.tools, ...extra];
+  }
+
   /**
    * The tool names for a request. `context` is the previous exchange (for
    * follow-ups like "read it"), and `recent` the tools used in it, whose
