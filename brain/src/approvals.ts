@@ -47,12 +47,37 @@ export interface ApprovalEvents {
 const YES = /^(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|proceed|approve|approved|confirm|confirmed|please do|affirmative|go for it)\b/;
 const NO = /^(no|nope|nah|cancel|stop|don't|do not|abort|never mind|nevermind|deny|denied|negative|hold on|wait)\b/;
 
-/** Reads a spoken or typed answer as yes, no, or neither. */
+/** Yes and no said anywhere in a short answer: "I approved", "I said yes", "no, leave it". */
+const YES_ANYWHERE = /\b(yes|yeah|yep|yup|sure|okay|ok|approve|approved|go ahead|do it|run it|proceed|confirm|confirmed|please do|go for it|of course|absolutely)\b/;
+const NO_ANYWHERE = /\b(no|nope|nah|not|don't|dont|do not|cancel|cancelled|stop|abort|never mind|nevermind|deny|denied|leave it|skip it)\b/;
+/** Longer than this, words are a new request rather than an answer. */
+const ANSWER_WORDS = 10;
+
+const normalise = (text: string) => text.toLowerCase().replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+
+/**
+ * Reads a spoken or typed answer as yes, no, or neither. A short answer that
+ * holds both ("I'll let you not run it") is neither: better to ask than guess.
+ */
 export function parseYesNo(text: string): boolean | null {
-  const t = text.toLowerCase().replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  const t = normalise(text);
   if (NO.test(t)) return false;
   if (YES.test(t)) return true;
-  return null;
+  if (t.split(" ").length > ANSWER_WORDS) return null;
+  const yes = YES_ANYWHERE.test(t);
+  const no = NO_ANYWHERE.test(t);
+  return yes === no ? null : yes;
+}
+
+/**
+ * An attempt at answering rather than a new request: very short, or a short
+ * reply that mentions yes or no at all ("I'll let you not run it, okay").
+ */
+export function soundsLikeAnswer(text: string): boolean {
+  const t = normalise(text);
+  const words = t.split(" ").filter(Boolean).length;
+  if (words === 0) return false;
+  return words <= 6 || (words <= ANSWER_WORDS && (YES_ANYWHERE.test(t) || NO_ANYWHERE.test(t)));
 }
 
 /**
