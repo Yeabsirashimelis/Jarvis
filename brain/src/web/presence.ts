@@ -1,5 +1,5 @@
 import { basename } from "node:path";
-import type { ApprovalRequest } from "../approvals.ts";
+import { DECLINED, type ApprovalRequest } from "../approvals.ts";
 import type { ToolCall } from "../groq.ts";
 import type { BrainMessage } from "../protocol.ts";
 import { looksFailed as failed, type Artifact } from "../tools/registry.ts";
@@ -181,7 +181,11 @@ export class Presence {
     const label = taskLabel(call);
     if (!label) return;
     const id = this.hub.startTask(label);
-    return (result, outcome) => this.hub.finishTask(id, outcome ?? !failed(result), result.split("\n")[0].slice(0, 160));
+    return (result, outcome) => {
+      // A "no" to the approval card isn't a failure, and certainly not done.
+      const status = result.startsWith(DECLINED) ? "cancelled" : (outcome ?? !failed(result));
+      this.hub.finishTask(id, status, status === "cancelled" ? "You said no, so nothing was changed." : result.split("\n")[0].slice(0, 160));
+    };
   }
 
   artifact(artifact: Artifact): void {

@@ -11,7 +11,7 @@ export interface Task {
   id: number;
   label: string;
   /** waiting: needs the user's answer; partial: done another way than asked. */
-  status: "running" | "done" | "failed" | "waiting" | "partial";
+  status: "running" | "done" | "failed" | "waiting" | "partial" | "cancelled";
   detail?: string;
   startedAt: string;
 }
@@ -140,7 +140,7 @@ export class UiHub extends EventEmitter<UiEvents> {
     return task.id;
   }
 
-  finishTask(id: number, status: boolean | "waiting" | "partial", detail?: string): void {
+  finishTask(id: number, status: boolean | "waiting" | "partial" | "cancelled", detail?: string): void {
     const task = this.snapshot.tasks.find((t) => t.id === id);
     if (!task) return;
     task.status = status === true ? "done" : status === false ? "failed" : status;
