@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360" fill="none">
+<defs><linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffb34e" stop-opacity=".22"/><stop offset="1" stop-color="#ffb34e" stop-opacity="0"/></linearGradient><filter id="ag"><feGaussianBlur stdDeviation="8" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<path d="M30 2H690Q718 2 718 30V330Q718 358 690 358H30Q2 358 2 330V30Q2 2 30 2Z" fill="#11131a" stroke="#ffb34e" stroke-width="3"/>
+<path d="M30 2H690Q718 2 718 30V96H2V30Q2 2 30 2Z" fill="url(#a)"/>
+<path d="M2 97H718" stroke="#ffb34e" stroke-opacity=".55"/>
+<path d="M50 28l24 0-22 32H28zM84 28h24L86 60H62zM118 28h24l-22 32H96zM152 28h24l-22 32h-24z" fill="#ffb34e" opacity=".9"/>
+<path d="M630 28h24l-22 32h-24zM664 28h24l-22 32h-24z" fill="#ffb34e" opacity=".9"/>
+<path d="M360 132l-43 76h86z" fill="#ffb34e" filter="url(#ag)"/>
+<path d="M360 156v24m0 12v3" stroke="#271707" stroke-width="7" stroke-linecap="round"/>
+<path d="M15 320l25 25M705 320l-25 25" stroke="#ffb34e" stroke-width="4"/>
+</svg>
