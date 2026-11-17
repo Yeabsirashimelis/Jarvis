@@ -27,7 +27,7 @@ pub enum Command {
 }
 
 /// How long a follow-up window waits for the user to start talking.
-const FOLLOW_UP_TIMEOUT_MS: u32 = 5_000;
+const FOLLOW_UP_TIMEOUT_MS: u32 = 8_000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Trigger {
