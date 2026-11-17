@@ -27,6 +27,10 @@ speakers ◄── Piper ◄── core ◄──── one sentence at a time
   first time.
 - **Control media** — play/pause, next, previous, volume.
 - **Weather** — current conditions and the week ahead (Open-Meteo, no key).
+- **Quick answers from the web** — "what's the dollar rate?", "who won
+  Arsenal's last match?": Jarvis searches, reads the top pages and answers
+  in a sentence. **Research** ("research Acme Corp") writes a cited report
+  instead.
 - **Files** — find files by name, type, size or age ("find my CV", "old
   installers in Downloads"), list a folder, open a file or show it in
   Explorer. Creating folders, renaming, moving, copying and deleting ask
@@ -178,6 +182,8 @@ your own recording before starting Jarvis.
 | Variable | Where | Default |
 |---|---|---|
 | `GROQ_API_KEY` | brain | required |
+| `SERPER_API_KEY` | brain | optional, Google search ([serper.dev](https://serper.dev), 2,500 free searches) |
+| `TAVILY_API_KEY` | brain | optional, search ([tavily.com](https://tavily.com), 1,000 free a month; refuses some countries) |
 | `JARVIS_CHAT_MODEL` | brain | `openai/gpt-oss-120b` |
 | `JARVIS_FALLBACK_MODELS` | brain | `openai/gpt-oss-20b,qwen/qwen3.8-27b` |
 | `JARVIS_DATA_DIR` | brain | `data/` (memory database) |
@@ -190,7 +196,12 @@ your own recording before starting Jarvis.
 | `JARVIS_MODELS_DIR` | core | `models/` |
 
 Groq's free tier allows roughly 1,000 chat requests and 2,000
-transcriptions per day, which is plenty for personal use.
+transcriptions per day, which is plenty for personal use. Groq refuses
+many VPN addresses, so keep any VPN off while Jarvis runs.
+
+Web search uses Tavily, then Serper, then DuckDuckGo (no key, but it blocks
+automated searching after a few requests). A service that refuses a
+request (blocked region, used-up free searches) is skipped for three hours.
 
 ## Development
 
