@@ -1,0 +1,11 @@
+{
+  "name": "jarvis-desktop",
+  "private": true,
+  "scripts": {
+    "build": "tauri build",
+    "icons": "tauri icon icons/icon.svg -o icons"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

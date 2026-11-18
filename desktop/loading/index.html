@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jarvis</title>
+<style>
+:root { color-scheme: dark; --bg: #121314; --text: #e8e8e6; --muted: #a3a5a8; --ring1: #2c2e31; --ring2: #36383b; --ring3: #45474b; }
+@media (prefers-color-scheme: light) {
+  :root { color-scheme: light; --bg: #f6f6f3; --text: #1c1c1a; --muted: #55554f; --ring1: #d6d6d0; --ring2: #c8c8c1; --ring3: #b4b4ac; }
+}
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--text); font: 14px/1.5 "Segoe UI", system-ui, sans-serif; display: grid; place-items: center; }
+main { display: flex; flex-direction: column; align-items: center; gap: 28px; }
+.orb { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
+.ring { position: absolute; border-radius: 50%; border: 1px solid; animation: breathe 3.2s ease-in-out infinite; }
+.r1 { inset: 0; border-color: var(--ring1); }
+.r2 { inset: 18px; border-color: var(--ring2); animation-delay: 0.2s; }
+.r3 { inset: 36px; border-color: var(--ring3); animation-delay: 0.4s; }
+.sphere { width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 36% 30%, #6a6d71, #2a2c2f 55%, #141516 100%); }
+@media (prefers-color-scheme: light) { .sphere { background: radial-gradient(circle at 40% 35%, #ffffff, #e2e2dc 70%); box-shadow: 0 10px 28px rgba(28,28,26,.12); } }
+h1 { margin: 0; font: 34px Georgia, serif; font-weight: 400; }
+#status { margin: 0; color: var(--muted); font: 12px Consolas, monospace; letter-spacing: 0.16em; text-transform: uppercase; min-height: 1.5em; }
+@keyframes breathe { 0%, 100% { transform: scale(1); opacity: .8; } 50% { transform: scale(1.04); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="orb" aria-hidden="true"><span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span><span class="sphere"></span></div>
+  <h1>Jarvis</h1>
+  <p id="status">Starting</p>
+</main>
+<script>
+// The app reports progress here while the brain starts.
+window.setStatus = (text) => { document.getElementById("status").textContent = text; };
+</script>
+</body>
+</html>
