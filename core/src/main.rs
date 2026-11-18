@@ -51,7 +51,15 @@ async fn main() -> anyhow::Result<()> {
     }
 
     let link = brain::spawn(url);
-    let _raw = keyboard::RawMode::enable()?;
+    // Without a terminal (started by the desktop app) there are no keys to read;
+    // the wake word and the Command Center still work.
+    let _raw = match keyboard::RawMode::enable() {
+        Ok(raw) => Some(raw),
+        Err(err) => {
+            eprintln!("no terminal, keyboard shortcuts off: {err}");
+            None
+        }
+    };
     let keys = keyboard::spawn();
 
     app::App::new(listener.commands, speaker, voice, link, listener.mic_level)
