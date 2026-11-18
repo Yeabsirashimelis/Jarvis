@@ -1,179 +1,101 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <title>Jarvis · Command Center</title>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("jarvis-theme") || "dark"; } catch {}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;700;800&family=Rajdhani:wght@500;600;700&family=Exo+2:ital,wght@1,600;1,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body class="dashboard state-idle">
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <linearGradient id="emblem-gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe0a3"/><stop offset=".5" stop-color="#ffb34e"/><stop offset="1" stop-color="#e07a12"/></linearGradient>
-    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
-    <symbol id="i-tasks" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8 12.2 2.8 2.8L16.2 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-checkbox" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m8 12 3 3 5-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M7.5 13.5h1.5M11.3 13.5h1.5M15 13.5h1.5M7.5 17h1.5M11.3 17h1.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
-    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
-    <symbol id="i-mail-fill" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2" fill="currentColor"/><path d="m4 7 8 6 8-6" fill="none" stroke="#0b1424" stroke-width="1.7" stroke-linejoin="round"/></symbol>
-    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.6-2-3.4-2.4.9a7.5 7.5 0 0 0-2.6-1.5L14 2.4h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.4l-2.4-.9-2 3.4 2 1.6a7.6 7.6 0 0 0 0 3l-2 1.6 2 3.4 2.4-.9a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.4.9 2-3.4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
-    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
-    <symbol id="i-report" viewBox="0 0 24 24"><path d="M5 20V12M9.7 20V6M14.3 20v-9M19 20V4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-feed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4" fill="currentColor"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.6 4.6a10.5 10.5 0 0 0 0 14.8M19.4 4.6a10.5 10.5 0 0 1 0 14.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
-    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.7"/><rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="currentColor"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
-    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="8.5" y="2.5" width="7" height="12" rx="3.5" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
-    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></symbol>
-    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5.5h16v10.5H9.5L5 19.5V16H4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8 10.8h.01M12 10.8h.01M16 10.8h.01" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
-    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
-    <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M7.2 6.4a7.5 7.5 0 1 0 9.6 0" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
-    <symbol id="i-radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.8" fill="currentColor"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8M5 5a9.8 9.8 0 0 0 0 14M19 5a9.8 9.8 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.6"/><path d="m8 12.2 2.8 2.8L16.2 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3.5 22 20.5H2z" fill="currentColor" fill-opacity=".18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 10v4.5M12 17.3v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l4.5 4.5V21H6z" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 3v4.5h4.5M9 12.5h6M9 16h6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
-    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" fill-opacity=".16" stroke="currentColor" stroke-width="1.6"/><path d="M12 11v5.5M12 7.6v.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
-    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l2-5 3.5 11 2.5-8 1.6 2H21" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
-    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </defs>
 </svg>
 
 <header class="topbar">
-  <svg class="frame-line top" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-    <path class="rail" d="M0 78H255L285 99H715L745 78H1000"/>
-    <path class="rail faint" d="M255 78H745"/>
-    <path class="dash blue" d="M290 44h30M326 44h22M354 44h16M376 44h10"/>
-    <path class="dash amber" d="M18 78h60M922 78h60"/>
-  </svg>
-  <a class="brand-block" href="/" aria-label="Jarvis home">
-    <svg class="emblem" viewBox="0 0 64 64" aria-hidden="true">
-      <circle cx="32" cy="32" r="29" fill="none" stroke="url(#emblem-gold)" stroke-width="2.5"/>
-      <circle cx="32" cy="32" r="24" fill="none" stroke="#ffb34e" stroke-opacity=".35" stroke-width="1" stroke-dasharray="2 3"/>
-      <path d="M14 18h36L32 48z" fill="none" stroke="url(#emblem-gold)" stroke-width="3" stroke-linejoin="round"/>
-      <path d="M22 22h20L32 39z" fill="url(#emblem-gold)" fill-opacity=".9"/>
-      <path d="M32 39v9" stroke="#ffe0a3" stroke-width="2"/>
-    </svg>
-    <span class="wordmark">
-      <span class="wordmark-main">JARVIS</span>
-      <span class="wordmark-sub">COMMAND CENTER</span>
-    </span>
-  </a>
-  <div class="clock-block"><strong id="clock-time">--:--</strong><span id="clock-date"></span></div>
+  <a class="wordmark" href="/">Jarvis</a>
+  <nav class="nav" aria-label="Main">
+    <a class="active" href="/" aria-current="page">Home</a>
+    <a href="/activity.html" target="_blank" rel="noopener">Activity</a>
+    <a href="https://calendar.google.com/" target="_blank" rel="noopener">Calendar</a>
+    <a href="https://mail.google.com/" target="_blank" rel="noopener">Mail <span class="count" id="mail-badge" hidden></span></a>
+    <a href="/accounts.html" target="_blank" rel="noopener">Settings</a>
+  </nav>
   <div class="top-right">
-    <span class="pill status" id="link-status"><i></i><span id="link-text">Connecting…</span></span>
-    <span class="icon-button bell" id="needs-ok" title="Nothing waiting for your OK"><svg><use href="#i-bell"/></svg><b id="needs-ok-text" hidden></b></span>
-    <a class="icon-button" href="/accounts.html" target="_blank" rel="noopener" title="Accounts and settings" aria-label="Accounts and settings"><svg><use href="#i-settings"/></svg></a>
-    <button type="button" class="icon-button" id="power" title="Stop Jarvis talking" aria-label="Stop Jarvis talking"><svg><use href="#i-power"/></svg></button>
+    <span class="mono" id="clock-time">--:--</span>
+    <span class="mono dim" id="clock-date"></span>
+    <span class="status" id="link-status"><i></i><span id="link-text">Connecting…</span></span>
+    <span class="pending" id="needs-ok" hidden><span id="needs-ok-text"></span></span>
+    <button type="button" class="icon-button" id="theme" aria-label="Switch to light mode" title="Switch to light mode"><svg><use href="#i-sun"/></svg></button>
   </div>
 </header>
 
-<nav class="sidebar" aria-label="Main navigation">
-  <a class="nav-item active" href="/" aria-current="page"><svg><use href="#i-home"/></svg>Home</a>
-  <a class="nav-item" href="/activity.html" target="_blank" rel="noopener"><svg><use href="#i-tasks"/></svg>Tasks</a>
-  <a class="nav-item" href="https://calendar.google.com/" target="_blank" rel="noopener"><svg><use href="#i-calendar"/></svg>Calendar</a>
-  <a class="nav-item" href="https://mail.google.com/" target="_blank" rel="noopener"><svg><use href="#i-mail"/></svg>Mail<b id="mail-badge" hidden></b></a>
-  <a class="nav-item" href="/accounts.html" target="_blank" rel="noopener"><svg><use href="#i-settings"/></svg>Settings</a>
-  <div class="sidebar-status" id="sidebar-status" title="Jarvis's status">
-    <svg><use href="#i-pulse"/></svg>
-    <span id="sidebar-status-text">Online</span>
-    <small>SMARTER<br>TOGETHER</small>
-  </div>
-</nav>
-
 <main class="board">
-  <section class="column left" aria-label="Tasks and today">
-    <section class="hud-panel">
-      <header class="panel-heading">
-        <div class="panel-title"><svg class="panel-icon"><use href="#i-checkbox"/></svg>TASKS</div>
-        <a class="text-action" href="/activity.html" target="_blank" rel="noopener">View All <svg><use href="#i-arrow"/></svg></a>
-      </header>
+  <section class="column" aria-label="Your day">
+    <section class="block">
+      <h2 class="label">Tasks</h2>
       <div class="task-list" id="tasks"></div>
     </section>
 
-    <section class="hud-panel">
-      <header class="panel-heading">
-        <div class="panel-title"><svg class="panel-icon"><use href="#i-calendar"/></svg>TODAY</div>
-        <a class="text-action" href="https://calendar.google.com/" target="_blank" rel="noopener">View Calendar <svg><use href="#i-arrow"/></svg></a>
-      </header>
-      <div class="today-content">
-        <div class="event-list" id="events">
-          <p class="muted-note">Loading today's events…</p>
-        </div>
-        <a class="mail-count" id="mail-count" href="https://mail.google.com/" target="_blank" rel="noopener" title="Open Gmail">
-          <svg><use href="#i-mail-fill"/></svg><strong id="mail-number">–</strong><small id="mail-caption">Unread Mails</small>
+    <section class="block">
+      <h2 class="label">Today</h2>
+      <div class="event-list" id="events"><p class="muted-note">Loading today's events…</p></div>
+      <div class="figures">
+        <a class="figure" id="mail-count" href="https://mail.google.com/" target="_blank" rel="noopener" title="Open Gmail">
+          <strong class="mono" id="mail-number">–</strong><small id="mail-caption">unread mail</small>
         </a>
       </div>
     </section>
 
-    <section class="hud-panel report-panel">
-      <header class="panel-heading">
-        <div class="panel-title amber"><svg class="panel-icon"><use href="#i-report"/></svg>LAST REPORT</div>
-        <a class="text-action" id="report-link" target="_blank" rel="noopener" hidden>View Details <svg><use href="#i-arrow"/></svg></a>
-      </header>
+    <section class="block">
+      <h2 class="label">Last report</h2>
       <div id="report"></div>
-      <svg class="sparkline" viewBox="0 0 400 60" preserveAspectRatio="none" aria-hidden="true">
-        <defs><linearGradient id="spark-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00e8ad" stop-opacity=".35"/><stop offset="1" stop-color="#00e8ad" stop-opacity="0"/></linearGradient></defs>
-        <path d="M0 48 20 40 38 45 58 33 76 38 96 30 116 41 136 36 156 44 176 31 196 36 214 27 234 34 254 22 274 31 294 25 314 33 334 18 354 26 374 12 400 20V60H0z" fill="url(#spark-fill)"/>
-        <path d="M0 48 20 40 38 45 58 33 76 38 96 30 116 41 136 36 156 44 176 31 196 36 214 27 234 34 254 22 274 31 294 25 314 33 334 18 354 26 374 12 400 20" fill="none" stroke="#00e8ad" stroke-width="2" vector-effect="non-scaling-stroke"/>
-      </svg>
+      <a class="text-link" id="report-link" target="_blank" rel="noopener" hidden>Open report</a>
     </section>
   </section>
 
   <section class="center" aria-label="Jarvis">
-    <img class="world-map" src="assets/dotted-world-map.svg" alt="" aria-hidden="true">
-    <div class="core-stage" id="core" role="img" aria-label="Jarvis core">
-      <div class="core-glow"></div>
-      <img class="core-platform" src="assets/projection-platform.svg" alt="">
-      <div class="core-beam"></div>
-      <div class="core-layers" id="core-layers"></div>
+    <div class="orb" id="core" role="img" aria-label="Jarvis">
+      <span class="ring r1"></span><span class="ring r2"></span><span class="ring r3"></span>
+      <span class="sphere"></span>
     </div>
-    <div class="state-tag" id="state-tag"><svg><use href="#i-radio"/></svg><span id="state-label">STANDING BY</span></div>
+    <div class="state mono" id="state-tag"><span id="state-label">STANDING BY</span></div>
     <p class="transcript" id="caption">Say “Hey Jarvis”, or type below.</p>
     <div class="voice-wave" id="wave" aria-hidden="true"></div>
+    <p class="you-line" id="you-line" hidden><span>You</span><span id="you-text"></span></p>
+    <form class="command" id="talk-form">
+      <label for="talk-input" class="visually-hidden">Type to Jarvis</label>
+      <input id="talk-input" autocomplete="off" placeholder="Say “Hey Jarvis”, or type here">
+      <button type="submit" class="square plain" id="send" aria-label="Send" title="Send" hidden><svg><use href="#i-send"/></svg></button>
+      <button type="button" class="square plain" id="stop" aria-label="Stop Jarvis" title="Stop" hidden><svg><use href="#i-stop"/></svg></button>
+      <button type="button" class="square solid" id="mic" aria-label="Start listening" title="Start listening"><svg><use href="#i-mic"/></svg></button>
+    </form>
   </section>
 
-  <section class="column right" aria-label="Approvals, feed and system">
+  <section class="column" aria-label="Approvals, system and feed">
     <div class="approvals" id="approvals" aria-live="assertive"></div>
 
-    <section class="hud-panel feed-panel">
-      <header class="panel-heading">
-        <div class="panel-title amber"><svg class="panel-icon"><use href="#i-feed"/></svg>LIVE FEED</div>
-        <span class="live-dot" aria-hidden="true"></span>
-      </header>
-      <ul class="feed-list" id="feed"></ul>
+    <section class="block">
+      <h2 class="label">System</h2>
+      <div class="meters mono" id="gauges"></div>
     </section>
 
-    <section class="hud-panel system-panel">
-      <header class="panel-heading">
-        <div class="panel-title"><svg class="panel-icon amber"><use href="#i-chip"/></svg>SYSTEM</div>
-        <a class="text-action" href="/activity.html" target="_blank" rel="noopener">View Stats <svg><use href="#i-arrow"/></svg></a>
-      </header>
-      <div class="gauges" id="gauges"></div>
+    <section class="block">
+      <h2 class="label">Recent</h2>
+      <ul class="feed-list" id="feed"></ul>
     </section>
   </section>
 </main>
 
-<footer class="bottom-bar">
-  <svg class="frame-line bottom" viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
-    <path class="rail" d="M0 1H255L282 30H718L745 1H1000"/>
-    <path class="dash amber" d="M200 1h40M760 1h40"/>
-    <path class="dash blue" d="M286 34h50M664 34h50"/>
-  </svg>
-  <div class="footer-meta"><i></i>•&nbsp; JARVIS v1.0.0</div>
-  <form class="command-input" id="talk-form">
-    <svg class="command-icon" aria-hidden="true"><use href="#i-chat"/></svg>
-    <label for="talk-input" class="visually-hidden">Type to Jarvis</label>
-    <input id="talk-input" autocomplete="off" placeholder="Say ‘Hey Jarvis’, or type here…">
-    <button type="submit" class="round send" id="send" aria-label="Send" title="Send" hidden><svg><use href="#i-send"/></svg></button>
-    <button type="button" class="round stop" id="stop" aria-label="Stop Jarvis" title="Stop" hidden><svg><use href="#i-stop"/></svg></button>
-    <button type="button" class="round mic" id="mic" aria-label="Start listening" title="Start listening"><svg><use href="#i-mic"/></svg></button>
-  </form>
-  <div class="footer-tag">ANALYZE&nbsp; • &nbsp;ASSIST&nbsp; • &nbsp;ACCOMPLISH</div>
-</footer>
-
-<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

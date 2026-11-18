@@ -10,7 +10,7 @@ body.log-page { height: auto; min-height: 100%; overflow: auto; display: block; 
   min-height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 13px;
   border: 1px solid var(--line-hot); background: transparent; color: var(--gold-soft);
 }
-.filter button[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #1e1006; font-weight: 600; }
+.filter button[aria-pressed="true"] { background: var(--text); border-color: var(--text); color: var(--bg); font-weight: 600; }
 
 .entries { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
 .entry {
