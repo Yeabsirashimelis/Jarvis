@@ -5,6 +5,7 @@ import { googleRoutes } from "./google/pages.ts";
 import { BriefingOffer, offerText } from "./briefing-offer.ts";
 import { CALENDAR_TOOLS, reminderText } from "./tools/calendar.ts";
 import { newestReport, watchCalendar, watchMail, type AgendaItem } from "./web/panels.ts";
+import { rerenderReports } from "./research/report.ts";
 import { createAssistant, createGoogle } from "./setup.ts";
 import { parseClientFile } from "./google/oauth.ts";
 import { createHttpServer } from "./web/http.ts";
@@ -104,6 +105,8 @@ const agenda = watchCalendar(google, (today) => hub.setAgenda(today), (event, mi
 });
 const showReport = () => void newestReport(config.reportsDir).then((report) => hub.setReport(report));
 showReport();
+// Older reports get the current page design too.
+void rerenderReports(config.reportsDir).then((n) => n && console.log(`reports: ${n} re-rendered`));
 hub.on("approve", (id, approved) => assistant.approvals.resolve(id, approved));
 hub.on("googleClient", (text, reply) => {
   try {
