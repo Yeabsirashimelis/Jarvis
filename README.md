@@ -86,6 +86,28 @@ and set the `JARVIS_PIPER_BIN` / `JARVIS_MODELS_DIR` variables it prints.
 
 ## Running
 
+### As a Windows app
+
+```powershell
+cd core; cargo build --release        # the voice core the app runs
+cd ../desktop; npm install; npm run build
+```
+
+Run the installer from `desktop/target/release/bundle/nsis/` (to keep it
+off a full system drive: `Jarvis_1.0.0_x64-setup.exe /D=D:\Apps\Jarvis`).
+Jarvis then starts with Windows and lives in the tray:
+
+- The window shows the Command Center; closing it keeps Jarvis running.
+- **Ctrl+Space** makes her listen from any program.
+- The tray menu pauses her voice (no listening, no speaking), restarts her,
+  opens the logs (`data/logs/`), turns start-with-Windows on or off, and quits.
+- The brain and voice core run in the background and are restarted if they
+  stop. A brain or core you started yourself in a terminal is used as it is.
+- When the window is hidden, Windows notifications tell you when she needs
+  your OK or finishes a report.
+
+### By hand
+
 In two terminals:
 
 ```powershell
